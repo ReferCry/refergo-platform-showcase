@@ -1,0 +1,247 @@
+{
+  "name": "Sync Shalom agencies to Postgres",
+  "description": "Atomic agency sync core for refergo_bot.agencies: circuit breaker, transactional upsert protecting reference_curated, 2-strike deactivation, and agency_sync_runs audit log. Inputs: brand, provider, dry_run, agencies.",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodes": [
+    {
+      "id": "2f029e0b-9975-483e-b2c1-1eb45afc64c2",
+      "name": "When Called by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "brand",
+              "type": "string"
+            },
+            {
+              "name": "provider",
+              "type": "string"
+            },
+            {
+              "name": "dry_run",
+              "type": "boolean"
+            },
+            {
+              "name": "agencies",
+              "type": "array"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "39c5a8cc-6aed-499c-997c-daafa67f32cb",
+      "name": "Load existing agencies",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  COALESCE(json_agg(json_build_object(\n    'id', id,\n    'external_code', external_code,\n    'name', name,\n    'department', department,\n    'province', province,\n    'district', district,\n    'address', address,\n    'reference', reference,\n    'reference_curated', reference_curated,\n    'lat', lat,\n    'lng', lng,\n    'active', active,\n    'source', source,\n    'source_hash', source_hash,\n    'missing_streak', missing_streak\n  )), '[]'::json) AS existing_rows,\n  COUNT(*) FILTER (WHERE active = TRUE)::int AS active_count\nFROM refergo_bot.agencies\nWHERE brand = $1;",
+        "options": {
+          "queryReplacement": "={{ [$('When Called by Another Workflow').first().json.brand || 'shalom'] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "58d9d823-7fa0-44a3-9c13-e01da0f64b46",
+      "name": "Compute diff and circuit breaker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const trigger = $('When Called by Another Workflow').first().json ?? {};\nconst dbRow = $input.first().json ?? {};\n\nconst brand = String(trigger.brand || 'shalom').trim().toLowerCase() || 'shalom';\nconst provider = String(trigger.provider || 'shalom_api_lat').trim() || 'shalom_api_lat';\nconst dryRun = Boolean(trigger.dry_run);\nconst rawIncoming = Array.isArray(trigger.agencies) ? trigger.agencies : [];\n\nconst existingRows = Array.isArray(dbRow.existing_rows) ? dbRow.existing_rows : [];\nconst activeCount = Number(dbRow.active_count ?? 0);\n\n// Deduplicate incoming by external_code\nconst incomingMap = new Map();\nfor (const item of rawIncoming) {\n  if (!item || typeof item !== 'object') continue;\n  const code = String(item.external_code ?? '').trim();\n  if (!code) continue;\n  incomingMap.set(code, item);\n}\nconst incoming = Array.from(incomingMap.values());\n\n// Circuit breaker: abort if empty or >30% drop when activeCount >= 5\nconst dropThreshold = activeCount >= 5 ? Math.floor(activeCount * 0.7) : 0;\nif (incoming.length === 0 || (activeCount >= 5 && incoming.length < dropThreshold)) {\n  const diffSummary = {\n    active_before: activeCount,\n    fetched: incoming.length,\n    min_required: dropThreshold\n  };\n  return [{\n    json: {\n      action: 'ABORT_CIRCUIT_BREAKER',\n      status: 'aborted_circuit_breaker',\n      brand,\n      provider,\n      dry_run: dryRun,\n      fetched_count: incoming.length,\n      inserted_count: 0,\n      updated_count: 0,\n      deactivated_count: 0,\n      missing_first_strike_count: 0,\n      error_message: `Circuit breaker tripped: fetched=${incoming.length}, active_before=${activeCount}, min_required=${dropThreshold}`,\n      diff_summary: diffSummary,\n      diff_summary_json: JSON.stringify(diffSummary),\n      to_insert: [],\n      to_update: [],\n      to_touch_ids: [],\n      to_miss_ids: [],\n      to_deactivate_ids: [],\n      to_insert_json: '[]',\n      to_update_json: '[]',\n      to_touch_ids_json: '[]',\n      to_miss_ids_json: '[]',\n      to_deactivate_ids_json: '[]'\n    }\n  }];\n}\n\nconst existingMap = new Map();\nfor (const row of existingRows) {\n  if (!row || !row.external_code) continue;\n  existingMap.set(String(row.external_code), row);\n}\n\nconst to_insert = [];\nconst to_update = [];\nconst to_touch_ids = [];\nconst to_miss_ids = [];\nconst to_deactivate_ids = [];\nconst inserted_sample = [];\nconst updated_sample = [];\nconst missing_first_strike = [];\nconst deactivated = [];\n\nfor (const inc of incoming) {\n  const code = String(inc.external_code).trim();\n  const ex = existingMap.get(code);\n\n  if (!ex) {\n    const rec = {\n      brand,\n      external_code: code,\n      source: String(inc.source || provider),\n      name: String(inc.name || '').slice(0, 150),\n      department: String(inc.department || '').slice(0, 80),\n      province: String(inc.province || '').slice(0, 80),\n      district: String(inc.district || '').slice(0, 80),\n      address: String(inc.address || ''),\n      reference: String(inc.reference || ''),\n      lat: inc.lat === null || inc.lat === undefined ? null : Number(inc.lat),\n      lng: inc.lng === null || inc.lng === undefined ? null : Number(inc.lng),\n      source_hash: String(inc.source_hash || ''),\n      metadata: inc.metadata && typeof inc.metadata === 'object' ? inc.metadata : {}\n    };\n    to_insert.push(rec);\n    if (inserted_sample.length < 25) {\n      inserted_sample.push({ external_code: rec.external_code, name: rec.name, district: rec.district, province: rec.province });\n    }\n    continue;\n  }\n\n  const incSource = String(inc.source || provider);\n  const incHash = String(inc.source_hash || '');\n  const needsUpdate =\n    ex.source_hash !== incHash ||\n    ex.active !== true ||\n    Number(ex.missing_streak ?? 0) !== 0 ||\n    ex.source !== incSource;\n\n  if (needsUpdate) {\n    const preservedRef = ex.reference_curated\n      ? String(ex.reference ?? '')\n      : String(inc.reference || ex.reference || '');\n    const lat = inc.lat === null || inc.lat === undefined\n      ? (ex.lat === null || ex.lat === undefined ? null : Number(ex.lat))\n      : Number(inc.lat);\n    const lng = inc.lng === null || inc.lng === undefined\n      ? (ex.lng === null || ex.lng === undefined ? null : Number(ex.lng))\n      : Number(inc.lng);\n\n    const rec = {\n      id: Number(ex.id),\n      source: incSource,\n      name: String(inc.name || '').slice(0, 150),\n      department: String(inc.department || '').slice(0, 80),\n      province: String(inc.province || '').slice(0, 80),\n      district: String(inc.district || '').slice(0, 80),\n      address: String(inc.address || ''),\n      reference: preservedRef,\n      lat,\n      lng,\n      source_hash: incHash,\n      metadata: inc.metadata && typeof inc.metadata === 'object' ? inc.metadata : {}\n    };\n    to_update.push(rec);\n    if (updated_sample.length < 25) {\n      updated_sample.push({ id: rec.id, external_code: code, name: rec.name, reactivated: ex.active !== true });\n    }\n  } else {\n    to_touch_ids.push(Number(ex.id));\n  }\n}\n\nfor (const ex of existingRows) {\n  if (!ex || ex.active !== true) continue;\n  const code = String(ex.external_code ?? '');\n  if (code && incomingMap.has(code)) continue;\n\n  const nextStreak = Number(ex.missing_streak ?? 0) + 1;\n  if (nextStreak >= 2) {\n    to_deactivate_ids.push(Number(ex.id));\n    if (deactivated.length < 25) {\n      deactivated.push({ id: Number(ex.id), external_code: code, name: ex.name, missing_streak: nextStreak });\n    }\n  } else {\n    to_miss_ids.push(Number(ex.id));\n    if (missing_first_strike.length < 25) {\n      missing_first_strike.push({ id: Number(ex.id), external_code: code, name: ex.name, missing_streak: nextStreak });\n    }\n  }\n}\n\nconst diff_summary = {\n  active_before: activeCount,\n  fetched: incoming.length,\n  unchanged_count: to_touch_ids.length,\n  inserted_count: to_insert.length,\n  updated_count: to_update.length,\n  missing_first_strike_count: to_miss_ids.length,\n  deactivated_count: to_deactivate_ids.length,\n  inserted_sample,\n  updated_sample,\n  missing_first_strike,\n  deactivated\n};\n\nreturn [{\n  json: {\n    action: dryRun ? 'DRY_RUN' : 'APPLY_SYNC',\n    status: 'success',\n    brand,\n    provider,\n    dry_run: dryRun,\n    fetched_count: incoming.length,\n    inserted_count: to_insert.length,\n    updated_count: to_update.length,\n    deactivated_count: to_deactivate_ids.length,\n    missing_first_strike_count: to_miss_ids.length,\n    error_message: null,\n    diff_summary,\n    diff_summary_json: JSON.stringify(diff_summary),\n    to_insert,\n    to_update,\n    to_touch_ids,\n    to_miss_ids,\n    to_deactivate_ids,\n    to_insert_json: JSON.stringify(to_insert),\n    to_update_json: JSON.stringify(to_update),\n    to_touch_ids_json: JSON.stringify(to_touch_ids),\n    to_miss_ids_json: JSON.stringify(to_miss_ids),\n    to_deactivate_ids_json: JSON.stringify(to_deactivate_ids)\n  }\n}];"
+      }
+    },
+    {
+      "id": "282e326a-19b7-4d4a-8415-e532bf44b35a",
+      "name": "Should apply DB changes?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "APPLY_SYNC"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "96a3aa36-3dc0-49a4-9cbc-dc19c4c67aa8",
+      "name": "Apply upsert transaction",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH ins AS (\n  INSERT INTO refergo_bot.agencies (\n    brand, external_code, source, name, department, province, district,\n    address, reference, lat, lng, active, needs_review, reference_curated,\n    source_hash, metadata, last_seen_at, missing_streak, updated_at\n  )\n  SELECT\n    r.brand, r.external_code, r.source, r.name, r.department, r.province, r.district,\n    r.address, COALESCE(r.reference, ''), r.lat, r.lng, TRUE, TRUE, FALSE,\n    r.source_hash, COALESCE(r.metadata, '{}'::jsonb), NOW(), 0, NOW()\n  FROM jsonb_to_recordset($1::jsonb) AS r(\n    brand VARCHAR(20), external_code VARCHAR(64), source VARCHAR(30),\n    name VARCHAR(150), department VARCHAR(80), province VARCHAR(80), district VARCHAR(80),\n    address TEXT, reference TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION,\n    source_hash VARCHAR(64), metadata JSONB\n  )\n  RETURNING id\n),\nupd AS (\n  UPDATE refergo_bot.agencies AS a\n  SET\n    source = r.source,\n    name = r.name,\n    department = r.department,\n    province = r.province,\n    district = r.district,\n    address = r.address,\n    reference = CASE WHEN a.reference_curated THEN a.reference ELSE COALESCE(NULLIF(r.reference, ''), a.reference) END,\n    lat = COALESCE(r.lat, a.lat),\n    lng = COALESCE(r.lng, a.lng),\n    active = TRUE,\n    source_hash = r.source_hash,\n    metadata = COALESCE(r.metadata, a.metadata),\n    last_seen_at = NOW(),\n    missing_streak = 0,\n    updated_at = NOW()\n  FROM jsonb_to_recordset($2::jsonb) AS r(\n    id INTEGER, source VARCHAR(30),\n    name VARCHAR(150), department VARCHAR(80), province VARCHAR(80), district VARCHAR(80),\n    address TEXT, reference TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION,\n    source_hash VARCHAR(64), metadata JSONB\n  )\n  WHERE a.id = r.id\n  RETURNING a.id\n),\ntouch AS (\n  UPDATE refergo_bot.agencies\n  SET last_seen_at = NOW()\n  WHERE id IN (SELECT (value)::int FROM jsonb_array_elements_text($3::jsonb))\n  RETURNING id\n),\nmiss AS (\n  UPDATE refergo_bot.agencies\n  SET missing_streak = missing_streak + 1, updated_at = NOW()\n  WHERE id IN (SELECT (value)::int FROM jsonb_array_elements_text($4::jsonb))\n  RETURNING id\n),\ndeact AS (\n  UPDATE refergo_bot.agencies\n  SET active = FALSE, missing_streak = missing_streak + 1, updated_at = NOW()\n  WHERE id IN (SELECT (value)::int FROM jsonb_array_elements_text($5::jsonb))\n  RETURNING id\n)\nINSERT INTO refergo_bot.agency_sync_runs (\n  brand, provider, status, dry_run,\n  fetched_count, inserted_count, updated_count, deactivated_count,\n  diff_summary, finished_at\n)\nSELECT\n  $6, $7, 'success', FALSE,\n  $8::int,\n  (SELECT COUNT(*)::int FROM ins),\n  (SELECT COUNT(*)::int FROM upd),\n  (SELECT COUNT(*)::int FROM deact),\n  $9::jsonb,\n  NOW()\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.to_insert_json, $json.to_update_json, $json.to_touch_ids_json, $json.to_miss_ids_json, $json.to_deactivate_ids_json, $json.brand, $json.provider, $json.fetched_count, $json.diff_summary_json] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "78e575b5-29cc-484c-8d57-5f3947e42751",
+      "name": "Format sync result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const runRow = $input.first().json ?? {};\nconst diffNode = $('Compute diff and circuit breaker').first().json ?? {};\nconst missingFirstStrikeCount = Number(diffNode.missing_first_strike_count ?? 0);\nconst insertedCount = Number(runRow.inserted_count ?? 0);\nconst updatedCount = Number(runRow.updated_count ?? 0);\nconst deactivatedCount = Number(runRow.deactivated_count ?? 0);\n\nreturn [{\n  json: {\n    ok: runRow.status === 'success',\n    syncRunId: Number(runRow.id),\n    brand: runRow.brand,\n    provider: runRow.provider,\n    status: runRow.status,\n    dryRun: Boolean(runRow.dry_run),\n    fetchedCount: Number(runRow.fetched_count ?? 0),\n    insertedCount,\n    updatedCount,\n    deactivatedCount,\n    missingFirstStrikeCount,\n    hasChanges: (insertedCount + updatedCount + deactivatedCount + missingFirstStrikeCount) > 0,\n    diffSummary: runRow.diff_summary ?? diffNode.diff_summary ?? {},\n    errorMessage: runRow.error_message ?? null\n  }\n}];"
+      }
+    },
+    {
+      "id": "d12da7c9-25b7-43f4-bcd1-a855d2fe30b5",
+      "name": "Log dry-run or abort",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO refergo_bot.agency_sync_runs (\n  brand, provider, status, dry_run,\n  fetched_count, inserted_count, updated_count, deactivated_count,\n  diff_summary, finished_at, error_message\n)\nVALUES ($1, $2, $3, $4::boolean, $5::int, $6::int, $7::int, $8::int, $9::jsonb, NOW(), $10)\nRETURNING *;",
+        "options": {
+          "queryReplacement": "={{ [$json.brand, $json.provider, $json.status, $json.dry_run, $json.fetched_count, $json.inserted_count, $json.updated_count, $json.deactivated_count, $json.diff_summary_json, $json.error_message] }}"
+        }
+      },
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Called by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Load existing agencies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load existing agencies": {
+      "main": [
+        [
+          {
+            "node": "Compute diff and circuit breaker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute diff and circuit breaker": {
+      "main": [
+        [
+          {
+            "node": "Should apply DB changes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should apply DB changes?": {
+      "main": [
+        [
+          {
+            "node": "Apply upsert transaction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log dry-run or abort",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply upsert transaction": {
+      "main": [
+        [
+          {
+            "node": "Format sync result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log dry-run or abort": {
+      "main": [
+        [
+          {
+            "node": "Format sync result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

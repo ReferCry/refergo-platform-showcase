@@ -1,0 +1,402 @@
+---
+import {
+  CUSTOM_AUTOMATION_CALLOUT,
+  FLAGSHIP_MODULE_LABEL,
+  PRICING_PLANS,
+  PRICING_TRANSPARENCY_NOTE,
+  calculateDisplayedPrice,
+} from '@/data/plans';
+import { SITE_CONFIG, buildWhatsAppUrl } from '@/data/site';
+
+const customQuoteWhatsAppHref = buildWhatsAppUrl(CUSTOM_AUTOMATION_CALLOUT.whatsappMessage);
+---
+
+<section id="planes" class="border-t border-hairline bg-surface py-16 sm:py-24">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="badge-mono uppercase text-ink-cyan">{FLAGSHIP_MODULE_LABEL}</p>
+      <h2 class="mt-3 font-display text-3xl font-bold uppercase tracking-tight text-ink sm:text-4xl lg:text-5xl">
+        Diseño de planes SaaS de referencia
+      </h2>
+      <p class="mt-4 text-base text-ink-secondary sm:text-lg">
+        Estructura referencial del <strong class="font-semibold text-ink">{FLAGSHIP_MODULE_LABEL}</strong>{' '}
+        con 941 sedes (Shalom + Olva) en 25 departamentos.{' '}
+        <span class="font-semibold text-ink-orange">Contratación comercial en pausa</span> — sandbox técnico abierto.
+      </p>
+
+      <!-- Accessible Monthly / Annual Toggle -->
+      <div
+        class="mt-8 inline-flex items-center rounded-xl border border-hairline-strong bg-elevated p-1"
+        role="group"
+        aria-label="Frecuencia de facturación"
+      >
+        <button
+          type="button"
+          data-billing-btn="monthly"
+          aria-pressed="true"
+          class="cursor-pointer rounded-lg bg-surface px-4 py-2 text-sm font-bold text-ink shadow-xs transition"
+        >
+          Mensual
+        </button>
+        <button
+          type="button"
+          data-billing-btn="annual"
+          aria-pressed="false"
+          class="inline-flex cursor-pointer items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-ink-muted transition hover:text-ink"
+        >
+          <span>Anual</span>
+          <span class="badge-mono rounded-full bg-brand-orange/15 px-2 py-0.5 text-[11px] font-bold text-ink-orange">
+            -17%
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Flagship Module Header Pill -->
+    <div class="mt-10 flex items-center justify-center">
+      <span class="badge-mono inline-flex items-center gap-2 rounded-full border border-ink-orange/35 bg-elevated px-4 py-1.5 text-xs uppercase text-ink-orange">
+        <span class="h-2 w-2 rounded-full bg-brand-orange" aria-hidden="true"></span>
+        {FLAGSHIP_MODULE_LABEL}
+      </span>
+    </div>
+
+    <!-- 3-Column Subgrid Pricing Cards -->
+    <div class="pricing-grid mt-6 grid gap-6" data-reveal-group>
+      {
+        PRICING_PLANS.map((plan) => {
+          const monthlyBase = calculateDisplayedPrice(plan, 'monthly');
+          const annualBase = calculateDisplayedPrice(plan, 'annual');
+
+          return (
+            <article
+              data-plan-card={plan.id}
+              data-reveal-item
+              class:list={[
+                'plan-card editorial-ticket relative rounded-2xl p-6 sm:p-8',
+                plan.recommended
+                  ? 'border-2 border-brand-orange glow-orange'
+                  : 'border border-hairline',
+              ]}
+            >
+              <!-- Row 1: Header (badge, title, tagline) -->
+              <header class="plan-header">
+                {plan.badge && (
+                  <span
+                    class:list={[
+                      'badge-mono inline-flex w-fit items-center rounded-full px-3 py-1 text-[11px] uppercase',
+                      plan.recommended
+                        ? 'bg-brand-orange text-white'
+                        : 'border border-ink-cyan/30 bg-elevated text-ink-cyan',
+                    ]}
+                  >
+                    {plan.badge}
+                  </span>
+                )}
+
+                <h3 class="mt-4 font-display text-3xl font-bold uppercase tracking-tight text-ink">
+                  {plan.name}
+                </h3>
+                <p class="mt-2 text-sm leading-relaxed text-ink-secondary">{plan.tagline}</p>
+              </header>
+
+              <!-- Row 2: Price Block -->
+              <div class="plan-price-block border-y border-hairline py-5">
+                <div class="flex items-baseline gap-1.5">
+                  <span class="text-lg font-bold text-ink-secondary">S/</span>
+                  <span
+                    class="plan-price font-display text-5xl font-bold text-ink"
+                    data-plan-id={plan.id}
+                    data-monthly-base={monthlyBase}
+                    data-annual-base={annualBase}
+                  >
+                    {monthlyBase}
+                  </span>
+                  <span class="text-sm font-medium text-ink-muted">/ mes</span>
+                </div>
+                <p class="plan-billing-note mt-1 text-xs text-ink-muted">
+                  Facturación mensual referencial
+                </p>
+              </div>
+
+              <!-- Row 3: Feature List -->
+              <ul class="plan-features space-y-3 text-sm text-ink-secondary">
+                {plan.features.map((feature) => (
+                  <li class="flex items-start gap-2.5">
+                    <svg
+                      class="mt-0.5 h-4 w-4 shrink-0 text-ink-cyan"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        fill-rule="evenodd"
+                        d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z"
+                        clip-rule="evenodd"
+                      />
+                    </svg>
+                    <span>{feature}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <!-- Row 4: Plan CTA -->
+              <div class="plan-cta pt-2">
+                <a
+                  href={plan.id === 'agencia' ? SITE_CONFIG.showcase.githubUrl : '#demo'}
+                  target={plan.id === 'agencia' ? '_blank' : undefined}
+                  rel={plan.id === 'agencia' ? 'noopener noreferrer' : undefined}
+                  class:list={[
+                    'inline-flex w-full items-center justify-center rounded-xl px-5 py-3 text-sm font-bold transition',
+                    plan.recommended
+                      ? 'bg-brand-orange text-white shadow-sm hover:bg-brand-orange-hover'
+                      : 'border border-hairline-strong bg-elevated text-ink hover:border-ink-cyan hover:text-ink-cyan',
+                  ]}
+                >
+                  {plan.ctaLabel}
+                </a>
+              </div>
+            </article>
+          );
+        })
+      }
+    </div>
+
+    <!-- Transparency Note + Native Popover API / Anchor Positioning Info Trigger -->
+    <div
+      data-reveal="curtain"
+      class="editorial-ticket mx-auto mt-8 flex max-w-4xl flex-col items-center justify-between gap-3 rounded-xl bg-elevated/55 px-5 py-4 text-xs leading-relaxed text-ink-secondary sm:flex-row sm:text-left"
+    >
+      <p>
+        <strong class="text-ink">Transparencia de costos:</strong> {PRICING_TRANSPARENCY_NOTE}
+      </p>
+
+      <div class="relative shrink-0">
+        <button
+          type="button"
+          id="meta-pricing-btn"
+          popovertarget="meta-pricing-popover"
+          popovertargetaction="toggle"
+          aria-expanded="false"
+          aria-controls="meta-pricing-popover"
+          class="badge-mono inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3 py-1.5 text-[11px] text-ink-cyan transition hover:border-ink-cyan hover:bg-elevated"
+        >
+          <span
+            class="inline-flex h-4 w-4 items-center justify-center rounded-full border border-ink-cyan/40 text-[10px] font-bold"
+            aria-hidden="true"
+          >
+            i
+          </span>
+          Detalle de tarifas Meta
+        </button>
+
+        <div
+          id="meta-pricing-popover"
+          popover="auto"
+          role="dialog"
+          aria-labelledby="meta-popover-title"
+          class="meta-popover editorial-ticket w-[min(22rem,90dvw)] rounded-2xl p-4 text-left text-xs text-ink-secondary shadow-xl"
+        >
+          <div class="flex items-start justify-between gap-2 border-b border-hairline pb-2">
+            <h4 id="meta-popover-title" class="badge-mono text-[11px] uppercase text-ink">
+              Mensajería de Meta sin sobreprecio
+            </h4>
+            <button
+              type="button"
+              popovertarget="meta-pricing-popover"
+              popovertargetaction="hide"
+              aria-label="Cerrar detalle de tarifas Meta"
+              class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-hairline bg-elevated text-ink hover:border-hairline-strong"
+            >
+              ×
+            </button>
+          </div>
+          <p class="mt-2.5 leading-relaxed">
+            Meta otorga <strong class="text-ink">1,000 mensajes de servicio gratuitos al mes</strong>{' '}
+            por número cuando el cliente escribe primero (actualización de precios Meta Cloud API).
+          </p>
+          <p class="mt-2 leading-relaxed">
+            Sobre esa cuota gratuita, Meta factura por mensaje entregado; por eso el sandbox público
+            incluye un disyuntor mensual automático (máximo 850 mensajes salientes) y cierre
+            fail-closed.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Other Verticals / Custom Automation Callout -->
+    <aside
+      data-reveal="curtain"
+      aria-labelledby="custom-vertical-heading"
+      class="editorial-ticket mx-auto mt-8 rounded-2xl border-2 border-ink-cyan/35 bg-elevated/55 p-6 sm:p-8"
+    >
+      <div class="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        <div class="max-w-2xl">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="badge-mono rounded-full border border-ink-cyan/35 bg-surface px-3 py-1 text-[11px] uppercase text-ink-cyan">
+              {CUSTOM_AUTOMATION_CALLOUT.badge}
+            </span>
+            <span class="badge-mono rounded-full bg-brand-orange/15 px-3 py-1 text-[11px] text-ink-orange">
+              {CUSTOM_AUTOMATION_CALLOUT.subtitle}
+            </span>
+          </div>
+          <h3
+            id="custom-vertical-heading"
+            class="mt-3 font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+          >
+            {CUSTOM_AUTOMATION_CALLOUT.title}
+          </h3>
+          <p class="mt-2 text-sm leading-relaxed text-ink-secondary">
+            {CUSTOM_AUTOMATION_CALLOUT.description}
+          </p>
+        </div>
+
+        <div class="flex shrink-0 flex-col gap-3 sm:flex-row lg:flex-col">
+          <a
+            href={customQuoteWhatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="glow-orange inline-flex items-center justify-center rounded-xl bg-brand-orange px-5 py-3 text-sm font-bold text-white transition hover:bg-brand-orange-hover"
+          >
+            {CUSTOM_AUTOMATION_CALLOUT.ctaLabel}
+          </a>
+          <a
+            href="#demo"
+            class="inline-flex items-center justify-center rounded-xl border border-hairline-strong bg-surface px-5 py-2.5 text-xs font-bold text-ink transition hover:border-ink-cyan hover:text-ink-cyan"
+          >
+            Ver arquitectura y código
+          </a>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<style>
+  .plan-card {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  @media (min-width: 1024px) {
+    .pricing-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-rows: auto auto 1fr auto;
+      column-gap: 1.5rem;
+      row-gap: 1.15rem;
+    }
+
+    .plan-card {
+      grid-row: span 4;
+      display: grid;
+      /* Cascade fallback for browsers without subgrid */
+      grid-template-rows: auto auto 1fr auto;
+      grid-template-rows: subgrid;
+      gap: 0;
+    }
+
+    .plan-cta {
+      align-self: end;
+    }
+  }
+
+  /* Native Popover + Progressive CSS Anchor Positioning */
+  #meta-pricing-btn {
+    anchor-name: --meta-pricing-anchor;
+  }
+
+  .meta-popover {
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+    border: 1px solid var(--border-strong);
+  }
+
+  @supports (position-area: block-start) {
+    .meta-popover {
+      position-anchor: --meta-pricing-anchor;
+      inset: auto;
+      margin: 0;
+      margin-block-end: 0.5rem;
+      position-area: block-start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .meta-popover {
+      opacity: 0;
+      translate: 0 6px;
+      transition:
+        opacity 0.18s ease,
+        translate 0.18s ease,
+        display 0.18s,
+        overlay 0.18s;
+      transition-behavior: allow-discrete;
+    }
+
+    .meta-popover:popover-open {
+      opacity: 1;
+      translate: 0 0;
+
+      @starting-style {
+        opacity: 0;
+        translate: 0 6px;
+      }
+    }
+  }
+</style>
+
+<script>
+  const billingButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('[data-billing-btn]'),
+  );
+  const priceElements = Array.from(document.querySelectorAll<HTMLElement>('.plan-price'));
+  const noteElements = Array.from(document.querySelectorAll<HTMLElement>('.plan-billing-note'));
+
+  let currentCycle: 'monthly' | 'annual' = 'monthly';
+
+  const renderPrices = () => {
+    billingButtons.forEach((btn) => {
+      const active = btn.dataset.billingBtn === currentCycle;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.classList.toggle('bg-surface', active);
+      btn.classList.toggle('text-ink', active);
+      btn.classList.toggle('font-bold', active);
+      btn.classList.toggle('shadow-xs', active);
+      btn.classList.toggle('text-ink-muted', !active);
+      btn.classList.toggle('font-semibold', !active);
+    });
+
+    priceElements.forEach((el) => {
+      const key = currentCycle === 'annual' ? 'annualBase' : 'monthlyBase';
+      const nextPrice = el.dataset[key];
+      if (nextPrice) {
+        el.textContent = nextPrice;
+      }
+    });
+
+    noteElements.forEach((el) => {
+      el.textContent =
+        currentCycle === 'annual'
+          ? 'Facturación anual referencial (ahorras 17%)'
+          : 'Facturación mensual referencial';
+    });
+  };
+
+  billingButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      currentCycle = btn.dataset.billingBtn === 'annual' ? 'annual' : 'monthly';
+      renderPrices();
+    });
+  });
+
+  // Keep aria-expanded synchronized on the Meta popover trigger
+  const metaBtn = document.getElementById('meta-pricing-btn');
+  const metaPopover = document.getElementById('meta-pricing-popover');
+  if (metaBtn && metaPopover) {
+    metaPopover.addEventListener('toggle', (event) => {
+      const toggleEvent = event as ToggleEvent;
+      metaBtn.setAttribute('aria-expanded', toggleEvent.newState === 'open' ? 'true' : 'false');
+    });
+  }
+</script>

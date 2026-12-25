@@ -1,0 +1,123 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import Header from '@/components/Header.astro';
+import Footer from '@/components/Footer.astro';
+import { SITE_CONFIG, buildEmailUrl } from '@/data/site';
+
+const supportEmailHref = buildEmailUrl(
+  'Consulta sobre ReferGo Showcase — Portafolio',
+  'Hola, tengo una consulta sobre el caso de estudio ReferGo.',
+);
+---
+
+<BaseLayout
+  title="Términos del Sandbox Demostrativo | ReferGo"
+  description="Términos de uso del caso de estudio técnico y sandbox interactivo no comercial de ReferGo."
+  canonicalPath="/terminos/"
+>
+  <Header />
+  <main id="main-content" class="editorial-grid py-12 sm:py-16">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+      <article class="editorial-ticket rounded-3xl p-6 sm:p-10">
+        <header class="border-b border-hairline pb-6">
+          <p class="badge-mono inline-flex items-center gap-2 uppercase text-ink-cyan">
+            <span class="inline-block h-1.5 w-1.5 rounded-full bg-brand-cyan" aria-hidden="true"></span>
+            Entorno Demostrativo No Comercial
+          </p>
+          <h1 class="mt-3 font-display text-3xl font-bold tracking-tight text-ink sm:text-5xl">
+            Términos del Sandbox Demostrativo
+          </h1>
+          <p class="mt-2 text-sm text-ink-muted">
+            Última actualización: diciembre de 2026 · {SITE_CONFIG.brandName} ({SITE_CONFIG.showcase.authorHandle})
+          </p>
+        </header>
+
+        <div class="mt-8 space-y-7 text-sm leading-relaxed text-ink-secondary">
+          <section>
+            <h2 class="font-display text-lg font-bold text-ink">
+              1. Propósito de portafolio y ausencia de oferta comercial
+            </h2>
+            <p class="mt-2">
+              {SITE_CONFIG.brandName} se encuentra temporalmente en pausa comercial y se exhibe
+              exclusivamente como <strong class="font-semibold text-ink">proyecto de portafolio e ingeniería</strong>.
+              Los planes y montos referenciales visibles en la interfaz (Módulo Estrella: Tiendas y
+              Envíos) ilustran el diseño de producto SaaS y no constituyen oferta comercial vigente ni
+              solicitud de pago.
+            </p>
+          </section>
+
+          <section>
+            <h2 class="font-display text-lg font-bold text-ink">
+              2. Uso adecuado del sandbox en vivo
+            </h2>
+            <ul class="mt-2 list-disc space-y-2 pl-5">
+              <li>
+                El bot demostrativo en WhatsApp ({SITE_CONFIG.whatsapp.displayPhone}) opera con
+                límites diarios por usuario y un tope global mensual para preservar la disponibilidad
+                para visitantes y reclutadores.
+              </li>
+              <li>
+                No envíes datos personales reales de terceros. Utiliza el botón{' '}
+                <strong class="font-semibold text-ink">Usar datos prueba</strong> (DNI sintético{' '}
+                <code class="font-mono text-ink-cyan">12345678</code>).
+              </li>
+              <li>
+                Las pruebas automatizadas de carga, abuso o intento de evasión de controles de
+                seguridad no están autorizadas sobre la instancia en vivo.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 class="font-display text-lg font-bold text-ink">
+              3. Independencia respecto a marcas de terceros
+            </h2>
+            <p class="mt-2">
+              <strong class="font-semibold text-ink">Shalom, Olva Courier, WhatsApp, Yape y Plin</strong>{' '}
+              son marcas registradas de sus respectivos titulares. Su mención en este caso de estudio
+              ilustra compatibilidad técnica y flujos de integración logística en Perú; ReferGo no
+              opera como courier ni entidad financiera.
+            </p>
+          </section>
+
+          <section class="rounded-2xl border border-hairline bg-elevated/60 p-5">
+            <h2 class="font-display text-lg font-bold text-ink">
+              4. Contacto técnico y código fuente
+            </h2>
+            <p class="mt-2">
+              Puedes revisar la arquitectura sanitizada en{' '}
+              <a
+                href={SITE_CONFIG.showcase.githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-medium text-ink-cyan underline decoration-hairline-strong underline-offset-4 hover:text-ink-orange"
+              >
+                GitHub
+              </a>{' '}
+              o escribir por consultas técnicas a{' '}
+              <a
+                href={supportEmailHref}
+                class="font-medium text-ink-cyan underline decoration-hairline-strong underline-offset-4 hover:text-ink-orange"
+              >
+                {SITE_CONFIG.showcase.contactEmail}
+              </a>.
+            </p>
+          </section>
+        </div>
+
+        <footer class="waybill-divider mt-8 flex flex-wrap items-center justify-between gap-4 pt-6 text-xs text-ink-muted">
+          <a
+            href="/"
+            class="font-semibold text-ink-cyan underline decoration-hairline-strong underline-offset-4 hover:text-ink-orange"
+          >
+            ← Volver al inicio
+          </a>
+          <a href="/privacidad/" class="hover:text-ink hover:underline">
+            Política de Privacidad
+          </a>
+        </footer>
+      </article>
+    </div>
+  </main>
+  <Footer />
+</BaseLayout>

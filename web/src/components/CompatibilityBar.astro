@@ -1,0 +1,59 @@
+---
+const ecosystems = [
+  {
+    name: 'Shalom',
+    tag: '511 sedes',
+    dotClass: 'bg-brand-orange',
+  },
+  {
+    name: 'Olva Courier',
+    tag: '25 departamentos',
+    dotClass: 'bg-brand-cyan',
+  },
+  {
+    name: 'IA + Notas de voz',
+    tag: 'Multirubro 24/7',
+    dotClass: 'bg-ink-cyan',
+  },
+  {
+    name: 'WhatsApp Business',
+    tag: 'Pausa 30 min',
+    dotClass: 'bg-ink-emerald',
+  },
+  {
+    name: 'PostgreSQL + n8n',
+    tag: 'Privacidad Ley 29733',
+    dotClass: 'bg-ink-orange',
+  },
+];
+---
+
+<section
+  aria-label="Compatibilidad operativa"
+  class="border-y border-hairline bg-surface py-4"
+>
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div
+      class="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 lg:justify-between"
+      data-reveal-group
+    >
+      {
+        ecosystems.map((item) => (
+          <div
+            data-reveal-item
+            class="inline-flex items-center gap-2.5 rounded-full border border-hairline bg-elevated/70 px-3.5 py-2 shadow-2xs"
+          >
+            <span
+              class:list={['h-2 w-2 shrink-0 rounded-full', item.dotClass]}
+              aria-hidden="true"
+            />
+            <span class="text-xs font-bold text-ink sm:text-sm">{item.name}</span>
+            <span class="badge-mono rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] text-ink-secondary">
+              {item.tag}
+            </span>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

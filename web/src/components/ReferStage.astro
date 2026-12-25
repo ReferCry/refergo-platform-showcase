@@ -1,0 +1,80 @@
+---
+export type ReferStageVariant = 'hero' | 'chaos' | 'clean' | 'step' | 'cta';
+
+export interface Props {
+  poseSrc: string;
+  poseAlt: string;
+  width: number;
+  height: number;
+  variant?: ReferStageVariant;
+  caption?: string;
+  imgClass?: string;
+  riveSrc?: string;
+  class?: string;
+}
+
+const {
+  poseSrc,
+  poseAlt,
+  width,
+  height,
+  variant = 'hero',
+  caption,
+  imgClass = '',
+  riveSrc,
+  class: className = '',
+} = Astro.props;
+
+const hasPropsSlot = Astro.slots.has('props');
+---
+
+<figure
+  class:list={[
+    'refer-stage relative isolate flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-dashed border-hairline-strong bg-surface/95 p-5 sm:p-6',
+    className,
+  ]}
+  data-stage-variant={variant}
+  data-rive-src={riveSrc || undefined}
+>
+  <div class="refer-stage-glow pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+  <div
+    class="refer-stage-grid pointer-events-none absolute inset-2.5 -z-10 rounded-2xl border border-hairline/75 bg-tech-grid opacity-55"
+    aria-hidden="true"
+  >
+  </div>
+
+  {
+    hasPropsSlot && (
+      <div class="pointer-events-none absolute inset-0 z-20">
+        <slot name="props" />
+      </div>
+    )
+  }
+
+  <div
+    class="refer-stage-media relative z-10 flex w-full items-center justify-center py-2"
+    data-rive-host={riveSrc ? 'pending' : undefined}
+  >
+    <img
+      src={poseSrc}
+      alt={poseAlt}
+      width={width}
+      height={height}
+      loading="eager"
+      decoding="async"
+      class:list={[
+        'refer-float-img h-auto max-w-full select-none object-contain drop-shadow-[0_14px_24px_rgba(12,18,31,0.16)]',
+        imgClass,
+      ]}
+    />
+  </div>
+
+  {
+    caption && (
+      <figcaption class="badge-mono relative z-20 mt-3 inline-flex items-center gap-2 rounded-full border border-hairline bg-elevated/90 px-3 py-1 text-center text-[11px] text-ink-secondary">
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-cyan" aria-hidden="true"></span>
+        <span>{caption}</span>
+      </figcaption>
+    )
+  }
+</figure>

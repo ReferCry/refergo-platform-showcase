@@ -1,0 +1,1518 @@
+{
+  "name": "Process ReferGo shipping turn",
+  "description": "Deterministic WhatsApp shipping demo: synthetic fixture DNI, real DNI rate limit before lookup, is_demo=TRUE orders with created_now guard, Owner Card #RG-DEMO-<id>, and clean exit to AI_ADVISOR.",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "{{WORKFLOW_ID_ERROR_HANDLER}}"
+  },
+  "nodes": [
+    {
+      "id": "a87f1a58-dddc-4a68-8706-868d122bbe89",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "accountId",
+              "type": "string"
+            },
+            {
+              "name": "conversationId",
+              "type": "string"
+            },
+            {
+              "name": "senderId",
+              "type": "string"
+            },
+            {
+              "name": "senderName",
+              "type": "string"
+            },
+            {
+              "name": "messageText",
+              "type": "string"
+            },
+            {
+              "name": "interactiveType",
+              "type": "string"
+            },
+            {
+              "name": "interactiveId",
+              "type": "string"
+            },
+            {
+              "name": "locationLat",
+              "type": "number"
+            },
+            {
+              "name": "locationLng",
+              "type": "number"
+            },
+            {
+              "name": "currentStep",
+              "type": "string"
+            },
+            {
+              "name": "contextData",
+              "type": "object"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8742b5d5-a010-4d6c-a38c-eb0484b8ca0a",
+      "name": "Route pre-lookup",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        272,
+        304
+      ],
+      "parameters": {
+        "mode": "rules",
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Direct transition"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "step-awaiting-dni",
+                    "leftValue": "={{ ($json.currentStep ?? '').toString().trim().toUpperCase() }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "AWAITING_DNI"
+                  },
+                  {
+                    "id": "not-control-btn-dni",
+                    "leftValue": "={{ !(['v2:FLOW:cancel', 'v2:FLOW:resume', 'v2:DNI:fixture', 'btn_cancel'].includes(($json.interactiveId ?? '').toString().trim()) || ['cancelar', 'reiniciar', 'menu', 'menú', 'inicio', 'salir'].includes(($json.messageText ?? '').toString().trim().toLowerCase())) }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  },
+                  {
+                    "id": "real-8digit-non-fixture",
+                    "leftValue": "={{ (() => { const d = ($json.messageText ?? '').toString().trim().replace(/^dni:\\s*/i, '').trim(); return /^\\d{8}$/.test(d) && d !== '12345678'; })() }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Lookup Real DNI",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "step-awaiting-location",
+                    "leftValue": "={{ ($json.currentStep ?? '').toString().trim().toUpperCase() }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "AWAITING_LOCATION"
+                  },
+                  {
+                    "id": "not-reset-or-control-loc",
+                    "leftValue": "={{ !(['v2:FLOW:cancel', 'v2:FLOW:resume', 'v2:DNI:fixture', 'btn_cancel', 'btn_change_courier'].includes(($json.interactiveId ?? '').toString().trim()) || ['cancelar', 'reiniciar', 'menu', 'menú', 'inicio', 'salir', 'cambiar courier', 'cambiar empresa'].includes(($json.messageText ?? '').toString().trim().toLowerCase())) }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Lookup Agencies",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e97154a2-8c04-4b0a-80fd-42add4db0eda",
+      "name": "Lookup DNI",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        704,
+        16
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_VALIDATE_DNI}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "dni",
+              "id": "dni",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "useFixture",
+              "id": "useFixture",
+              "required": false,
+              "type": "boolean"
+            }
+          ],
+          "value": {
+            "dni": "={{ ($('When Executed by Another Workflow').first().json.messageText ?? '').toString().trim().replace(/^dni:\\s*/i, '').trim() }}",
+            "useFixture": false
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "9239f02e-17b6-48a8-be25-ada84b696387",
+      "name": "Merge pre-lookup result",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        896,
+        320
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "9b954941-37be-403f-b5fd-6c5d1234febe",
+      "name": "Lookup Agencies",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        496,
+        320
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_FIND_AGENCIES}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "brand",
+              "id": "brand",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "lat",
+              "id": "lat",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "lng",
+              "id": "lng",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "queryText",
+              "id": "queryText",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "limit",
+              "id": "limit",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "value": {
+            "brand": "={{ $('When Executed by Another Workflow').first().json.contextData?.brand ?? '' }}",
+            "lat": "={{ Number($('When Executed by Another Workflow').first().json.locationLat ?? 0) || 0 }}",
+            "lng": "={{ Number($('When Executed by Another Workflow').first().json.locationLng ?? 0) || 0 }}",
+            "queryText": "={{ $('When Executed by Another Workflow').first().json.messageText ?? '' }}",
+            "limit": 5
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "36b90f66-9afd-461c-aa97-c3a68cebfa74",
+      "name": "Advance shipping state machine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const triggerItem = $('When Executed by Another Workflow').first().json || {};\nconst preLookup = ($input.first() && $input.first().json) ? $input.first().json : {};\n\nconst rawText = String(triggerItem.messageText ?? '').trim();\nconst lowerText = rawText.toLowerCase();\nconst interactiveId = String(triggerItem.interactiveId ?? '').trim();\nconst currentStep = String(triggerItem.currentStep || 'IDLE').trim().toUpperCase();\n\nlet prevContext = {};\nif (triggerItem.contextData && typeof triggerItem.contextData === 'object' && !Array.isArray(triggerItem.contextData)) {\n  prevContext = { ...triggerItem.contextData };\n} else if (typeof triggerItem.contextData === 'string' && triggerItem.contextData.trim()) {\n  try {\n    const parsed = JSON.parse(triggerItem.contextData);\n    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) prevContext = parsed;\n  } catch {\n    prevContext = {};\n  }\n}\n\nconst buildCleanAdvisorCtx = (ctx, { preserveSimulated = false } = {}) => {\n  const out = {};\n  if (ctx.leadProfile && typeof ctx.leadProfile === 'object' && !Array.isArray(ctx.leadProfile) && Object.keys(ctx.leadProfile).length > 0) {\n    out.leadProfile = { ...ctx.leadProfile };\n  }\n  if (ctx.demoCompleted === true) out.demoCompleted = true;\n  if (ctx.lastOrderId) out.lastOrderId = ctx.lastOrderId;\n  if (ctx.lastBrandLabel) out.lastBrandLabel = ctx.lastBrandLabel;\n  if (ctx.lastAgencyName) out.lastAgencyName = ctx.lastAgencyName;\n  if (ctx.lastVertical) out.lastVertical = ctx.lastVertical;\n  if (ctx.lastSimulatedOrder) out.lastSimulatedOrder = ctx.lastSimulatedOrder;\n  if (preserveSimulated && ctx.simulatedOrder) out.simulatedOrder = ctx.simulatedOrder;\n  return out;\n};\n\nconst cleanStartCtx = buildCleanAdvisorCtx(prevContext, { preserveSimulated: false });\nconst senderId = String(triggerItem.senderId ?? '').trim();\nconst senderName = String(triggerItem.senderName ?? '').trim();\n\nconst trunc = (str, max) => {\n  const s = String(str ?? '').trim();\n  if (s.length <= max) return s;\n  if (max <= 3) return s.slice(0, max);\n  return s.slice(0, max - 3).trimEnd() + '...';\n};\n\nconst btn = (title, payload) => ({\n  type: 'postback',\n  title: trunc(title, 20),\n  payload: String(payload),\n});\n\nconst getSimulatedOrder = (ctx) => {\n  const s = ctx && typeof ctx === 'object' ? ctx.simulatedOrder : null;\n  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;\n  const product = String(s.product ?? '').trim();\n  if (!product) return null;\n  return {\n    storeNiche: String(s.storeNiche ?? '').trim(),\n    product,\n    variant: String(s.variant ?? '').trim(),\n    quantity: String(s.quantity ?? '').trim(),\n    totalPrice: String(s.totalPrice ?? '').trim(),\n  };\n};\n\nconst stripCourierPrefix = (name) => {\n  const cleaned = String(name ?? '').replace(/^(?:Shalom|Olva(?:\\s+Courier)?)\\s*(?:[-–—:]\\s*|\\s+)/i, '').trim();\n  return cleaned || String(name ?? '').trim();\n};\n\nconst makeOutcome = (overrides) => ({\n  nextStep: 'AI_ADVISOR',\n  nextContextData: {},\n  replyMessage: '',\n  replyButtons: [],\n  replyInteractive: {},\n  shouldCreateOrder: false,\n  orderCustomerPhone: '',\n  orderDni: '',\n  orderFullName: '',\n  orderRecipientPhone: '',\n  orderAgencyId: 0,\n  orderRawPayload: {},\n  previousContextData: prevContext,\n  ...overrides,\n});\n\nconst locationPromptOutcome = (ctx, brandLabel) => makeOutcome({\n  nextStep: 'AWAITING_LOCATION',\n  nextContextData: ctx,\n  replyMessage: '',\n  replyButtons: [],\n  replyInteractive: {\n    type: 'location_request_message',\n    body: {\n      text: trunc(\n        'Elegiste *' + brandLabel + '*\\n\\n' +\n        'Comparte tu *ubicación GPS* con el botón de abajo, o escribe tu *distrito o ciudad* (ej. \"Miraflores\" o \"Trujillo\") para mostrarte las sedes más cercanas.\\n\\n' +\n        'Escribe \"cambiar courier\" para cambiar de empresa o \"salir\" para volver al menú.',\n        1024\n      ),\n    },\n    action: { name: 'send_location' },\n  },\n});\n\nconst courierPromptOutcome = (ctx, msg) => makeOutcome({\n  nextStep: 'AWAITING_COURIER',\n  nextContextData: ctx,\n  replyMessage: msg,\n  replyButtons: [\n    btn('Shalom', 'btn_courier_shalom'),\n    btn('Olva', 'btn_courier_olva'),\n    btn('Salir al menú', 'v2:FLOW:cancel'),\n  ],\n});\n\nconst dniPromptOutcome = (ctx, msg) => makeOutcome({\n  nextStep: 'AWAITING_DNI',\n  nextContextData: ctx,\n  replyMessage: msg,\n  replyButtons: [\n    btn('Usar datos prueba', 'v2:DNI:fixture'),\n    btn('Salir al menú', 'v2:FLOW:cancel'),\n  ],\n});\n\nconst buildOrderSummaryOutcome = (ctx, selected) => {\n  const nextCtx = { ...ctx, selectedAgency: selected };\n  const simOrder = getSimulatedOrder(ctx);\n  const refLine = selected.reference ? '\\n• Referencia: ' + selected.reference : '';\n  const shippingBlock =\n    '• DNI: ' + (ctx.isFixture ? '12345678 (Datos de prueba)' : (ctx.dni || '')) + '\\n' +\n    '• Titular: ' + (ctx.fullName || '') + '\\n' +\n    '• Celular: ' + (ctx.recipientPhone || '') + '\\n' +\n    '• Courier: ' + (ctx.brandLabel || selected.brand || '') + '\\n' +\n    '• Sede: ' + selected.name + '\\n' +\n    '• Dirección: ' + selected.address +\n    refLine;\n  let summaryMsg = '';\n  if (simOrder) {\n    const productLines = ['• Producto: ' + simOrder.product];\n    if (simOrder.variant) productLines.push('• Detalle: ' + simOrder.variant);\n    if (simOrder.quantity) productLines.push('• Cantidad: ' + simOrder.quantity);\n    if (simOrder.totalPrice) productLines.push('• Total producto: ' + simOrder.totalPrice);\n    summaryMsg =\n      '*Resumen del pedido (producto + envío)*\\n\\n' +\n      productLines.join('\\n') + '\\n\\n' +\n      '*Datos de envío:*\\n' + shippingBlock + '\\n\\n' +\n      '¿Confirmas el registro de prueba?';\n  } else {\n    summaryMsg =\n      '*Resumen de tu envío de prueba*\\n\\n' +\n      shippingBlock + '\\n\\n' +\n      '¿Confirmas el registro de prueba?';\n  }\n  return makeOutcome({\n    nextStep: 'CONFIRMING_ORDER',\n    nextContextData: nextCtx,\n    replyMessage: summaryMsg,\n    replyButtons: [\n      btn('Confirmar pedido', 'btn_order_confirm'),\n      btn('Cambiar sede', 'btn_order_change_agency'),\n      btn('Salir al menú', 'v2:FLOW:cancel'),\n    ],\n  });\n};\n\nconst resetCommands = ['cancelar', 'reiniciar', 'menu', 'menú', 'inicio', 'salir'];\nif (interactiveId === 'v2:FLOW:cancel' || interactiveId === 'btn_cancel' || resetCommands.includes(lowerText)) {\n  return [{\n    json: makeOutcome({\n      nextStep: 'AI_ADVISOR',\n      nextContextData: cleanStartCtx,\n      replyMessage: 'Salimos de la prueba de envíos. ¿Te gustaría probar otro rubro (citas, delivery local, B2B) o tienes alguna consulta sobre ReferGo?',\n      replyButtons: [\n        btn('Envíos Shalom/Olva', 'v2:MODE:shipping'),\n        btn('Citas / Delivery', 'v2:MODE:services'),\n        btn('Otro rubro / Medida', 'v2:MODE:custom'),\n      ],\n    }),\n  }];\n}\n\nif (interactiveId === 'v2:FLOW:resume') {\n  if (currentStep === 'CONFIRMING_IDENTITY' && prevContext.dni && prevContext.fullName) {\n    return [{\n      json: makeOutcome({\n        nextStep: 'CONFIRMING_IDENTITY',\n        nextContextData: prevContext,\n        replyMessage: 'Retomamos donde quedamos. El DNI *' + prevContext.dni + '* corresponde a *' + prevContext.fullName + '*. ¿Confirmas continuar?',\n        replyButtons: [\n          btn('Sí, continuar', 'btn_identity_yes'),\n          btn('Corregir DNI', 'btn_identity_no'),\n          btn('Salir al menú', 'v2:FLOW:cancel'),\n        ],\n      }),\n    }];\n  }\n  if (currentStep === 'AWAITING_PHONE') {\n    return [{\n      json: makeOutcome({\n        nextStep: 'AWAITING_PHONE',\n        nextContextData: prevContext,\n        replyMessage: 'Retomamos donde quedamos. Escribe el *celular del destinatario* (9 dígitos en Perú, ej. 987654321):',\n        replyButtons: [btn('Salir al menú', 'v2:FLOW:cancel')],\n      }),\n    }];\n  }\n  if (currentStep === 'AWAITING_COURIER') {\n    return [{\n      json: courierPromptOutcome(\n        prevContext,\n        'Retomamos donde quedamos. ¿Con qué courier deseas enviar?\\n_Cobertura: Shalom (511 sedes) · Olva (430 sedes, 25 dptos.)_'\n      ),\n    }];\n  }\n  if (currentStep === 'AWAITING_LOCATION') {\n    const brandLabel = prevContext.brandLabel || (prevContext.brand === 'olva' ? 'Olva Courier' : 'Shalom');\n    return [{ json: locationPromptOutcome(prevContext, brandLabel) }];\n  }\n  if (currentStep === 'SELECTING_AGENCY' && Array.isArray(prevContext.candidateAgencies) && prevContext.candidateAgencies.length > 0) {\n    const brandLabel = prevContext.brandLabel || (prevContext.brand === 'olva' ? 'Olva Courier' : 'Shalom');\n    const listText = prevContext.candidateAgencies.map((ag, idx) => (idx + 1) + '. *' + ag.name + '* - ' + ag.address).join('\\n');\n    return [{\n      json: makeOutcome({\n        nextStep: 'SELECTING_AGENCY',\n        nextContextData: prevContext,\n        replyMessage: 'Retomamos tu selección de sede *' + brandLabel + '*. Responde del *1 al ' + prevContext.candidateAgencies.length + '*:\\n\\n' + listText,\n        replyButtons: [\n          btn('Cambiar sede', 'btn_order_change_agency'),\n          btn('Salir al menú', 'v2:FLOW:cancel'),\n        ],\n      }),\n    }];\n  }\n  if (currentStep === 'CONFIRMING_ORDER' && prevContext.selectedAgency) {\n    return [{ json: buildOrderSummaryOutcome(prevContext, prevContext.selectedAgency) }];\n  }\n  return [{\n    json: dniPromptOutcome(\n      prevContext,\n      'Retomamos la prueba de envío. Toca *Usar datos prueba* (o escribe *12345678*) para simular al instante:'\n    ),\n  }];\n}\n\nif (currentStep === 'IDLE' || currentStep === 'AI_ADVISOR') {\n  return [{\n    json: dniPromptOutcome(\n      cleanStartCtx,\n      'Vamos con la prueba de *Envíos por Agencia* (Shalom y Olva).\\n\\nPor privacidad (Ley N° 29733), este *sandbox público* usa datos sintéticos de prueba: toca *Usar datos prueba* (o escribe *12345678*) para simular al instante:'\n    ),\n  }];\n}\n\nif (currentStep === 'AWAITING_DNI') {\n  const cleanDniInput = rawText.replace(/^dni:\\s*/i, '').trim();\n  if (interactiveId === 'v2:DNI:fixture' || cleanDniInput === '12345678') {\n    const nextCtx = {\n      ...prevContext,\n      dni: '12345678',\n      fullName: 'CARLOS DEMO PEREZ',\n      nombres: 'CARLOS DEMO',\n      apellidoPaterno: 'PEREZ',\n      apellidoMaterno: '',\n      recipientPhone: '999000111',\n      isFixture: true,\n    };\n    return [{\n      json: courierPromptOutcome(\n        nextCtx,\n        'Listo, usamos datos sintéticos de prueba:\\n• *Titular:* CARLOS DEMO PEREZ (DNI 12345678)\\n• *Celular demo:* 999000111\\n\\n¿Con qué courier deseas probar el envío?\\n_Cobertura: Shalom (511 sedes) · Olva (430 sedes, 25 dptos.)_'\n      ),\n    }];\n  }\n\n  // Portfolio sandbox mode: zero external APIsPERU calls; synthetic fixture only (Ley N° 29733).\n  return [{\n    json: dniPromptOutcome(\n      prevContext,\n      'Por privacidad (Ley N° 29733), las consultas reales de DNI están deshabilitadas en el *sandbox público*. Toca *Usar datos prueba* o escribe *12345678* para continuar la simulación:'\n    ),\n  }];\n}\n\nif (currentStep === 'CONFIRMING_IDENTITY') {\n  const yesWords = ['si', 'sí', 'correcto', 'ok', 'confirmo', 'confirmar'];\n  const noWords = ['no', 'corregir', 'cambiar'];\n\n  if (interactiveId === 'btn_identity_yes' || yesWords.includes(lowerText)) {\n    if (!prevContext.dni || !prevContext.fullName) {\n      return [{\n        json: dniPromptOutcome(\n          cleanStartCtx,\n          'No tenemos un DNI validado en tu sesión. Toca *Usar datos prueba* o escribe *12345678*:'\n        ),\n      }];\n    }\n    return [{\n      json: makeOutcome({\n        nextStep: 'AWAITING_PHONE',\n        nextContextData: prevContext,\n        replyMessage: 'Perfecto, *' + prevContext.fullName + '*.\\n\\nAhora escribe el *número celular del destinatario* (9 dígitos en Perú, ej. 987654321):',\n        replyButtons: [btn('Salir al menú', 'v2:FLOW:cancel')],\n      }),\n    }];\n  }\n\n  if (interactiveId === 'btn_identity_no' || noWords.includes(lowerText)) {\n    const cleanedCtx = { ...prevContext };\n    delete cleanedCtx.dni;\n    delete cleanedCtx.fullName;\n    delete cleanedCtx.nombres;\n    delete cleanedCtx.apellidoPaterno;\n    delete cleanedCtx.apellidoMaterno;\n    delete cleanedCtx.isFixture;\n    return [{\n      json: dniPromptOutcome(\n        cleanedCtx,\n        'De acuerdo. Toca *Usar datos prueba* o escribe *12345678*:'\n      ),\n    }];\n  }\n\n  return [{\n    json: makeOutcome({\n      nextStep: 'CONFIRMING_IDENTITY',\n      nextContextData: prevContext,\n      replyMessage: 'Por favor confirma si el DNI *' + (prevContext.dni || '') + '* corresponde a *' + (prevContext.fullName || '') + '* usando los botones:',\n      replyButtons: [\n        btn('Sí, continuar', 'btn_identity_yes'),\n        btn('Corregir DNI', 'btn_identity_no'),\n        btn('Salir al menú', 'v2:FLOW:cancel'),\n      ],\n    }),\n  }];\n}\n\nif (currentStep === 'AWAITING_PHONE') {\n  let normalizedPhone = rawText.replace(/[\\s\\-().]/g, '');\n  if (normalizedPhone.startsWith('+51')) {\n    normalizedPhone = normalizedPhone.slice(3);\n  } else if (normalizedPhone.startsWith('51') && normalizedPhone.length === 11) {\n    normalizedPhone = normalizedPhone.slice(2);\n  }\n\n  if (/^9\\d{8}$/.test(normalizedPhone)) {\n    const nextCtx = { ...prevContext, recipientPhone: normalizedPhone };\n    return [{\n      json: courierPromptOutcome(\n        nextCtx,\n        'Celular del destinatario guardado: *' + normalizedPhone + '*\\n\\n¿Con qué courier deseas enviar tu paquete?\\n_Cobertura: Shalom (511 sedes) · Olva (430 sedes, 25 dptos.)_'\n      ),\n    }];\n  }\n\n  return [{\n    json: makeOutcome({\n      nextStep: 'AWAITING_PHONE',\n      nextContextData: prevContext,\n      replyMessage: 'El número ingresado no es un celular peruano válido. Debe tener *9 dígitos y empezar con 9* (ej. 987654321). Inténtalo nuevamente:',\n      replyButtons: [btn('Salir al menú', 'v2:FLOW:cancel')],\n    }),\n  }];\n}\n\nif (currentStep === 'AWAITING_COURIER') {\n  let brand = '';\n  let brandLabel = '';\n  if (interactiveId === 'btn_courier_shalom' || lowerText === 'shalom' || (lowerText.includes('shalom') && !lowerText.includes('olva'))) {\n    brand = 'shalom';\n    brandLabel = 'Shalom';\n  } else if (interactiveId === 'btn_courier_olva' || lowerText === 'olva' || lowerText === 'olva courier' || (lowerText.includes('olva') && !lowerText.includes('shalom'))) {\n    brand = 'olva';\n    brandLabel = 'Olva Courier';\n  }\n\n  if (brand) {\n    const nextCtx = { ...prevContext, brand, brandLabel };\n    return [{ json: locationPromptOutcome(nextCtx, brandLabel) }];\n  }\n\n  return [{\n    json: courierPromptOutcome(\n      prevContext,\n      'Por favor selecciona un courier: *Shalom* (511 sedes) u *Olva Courier* (430 sedes, 25 dptos.).'\n    ),\n  }];\n}\n\nif (currentStep === 'AWAITING_LOCATION') {\n  if (interactiveId === 'btn_change_courier' || lowerText === 'cambiar courier' || lowerText === 'cambiar empresa') {\n    const cleanedCtx = { ...prevContext };\n    delete cleanedCtx.brand;\n    delete cleanedCtx.brandLabel;\n    delete cleanedCtx.candidateAgencies;\n    delete cleanedCtx.selectedAgency;\n    return [{\n      json: courierPromptOutcome(\n        cleanedCtx,\n        '¿Con qué courier deseas enviar?\\n_Cobertura: Shalom (511 sedes) · Olva (430 sedes, 25 dptos.)_'\n      ),\n    }];\n  }\n\n  const brandLabel = prevContext.brandLabel || (prevContext.brand === 'olva' ? 'Olva Courier' : 'Shalom');\n  const rawAgencies = Array.isArray(preLookup.agencies) ? preLookup.agencies : [];\n\n  if (preLookup.found === true && rawAgencies.length > 0) {\n    const topAgencies = rawAgencies.slice(0, 5).map((ag) => ({\n      id: Number(ag.id),\n      brand: String(ag.brand || prevContext.brand || ''),\n      name: String(ag.name || ''),\n      department: String(ag.department || ''),\n      province: String(ag.province || ''),\n      district: String(ag.district || ''),\n      address: String(ag.address || ''),\n      reference: String(ag.reference || ''),\n      distance_km: (ag.distance_km !== null && ag.distance_km !== undefined && ag.distance_km !== '' && Number.isFinite(Number(ag.distance_km))) ? Number(ag.distance_km) : null,\n    }));\n\n    const isGps = preLookup.searchMode === 'gps';\n    const header = 'Estas son las sedes de *' + brandLabel + '* disponibles:\\n\\n';\n    const fullLines = topAgencies.map((ag, idx) => {\n      const distPart = (isGps && ag.distance_km !== null) ? ' (' + ag.distance_km.toFixed(1) + ' km)' : '';\n      const refPart = ag.reference ? '\\n   Ref: ' + ag.reference : '';\n      return (idx + 1) + '. *' + ag.name + '*' + distPart + '\\n   Dir: ' + ag.address + refPart;\n    });\n\n    let bodyText = header + fullLines.join('\\n\\n');\n    if (bodyText.length > 1024) {\n      const compactLines = topAgencies.map((ag, idx) => {\n        const distPart = (isGps && ag.distance_km !== null) ? ' (' + ag.distance_km.toFixed(1) + ' km)' : '';\n        const refShort = ag.reference ? ' | Ref: ' + trunc(ag.reference, 55) : '';\n        return (idx + 1) + '. *' + ag.name + '*' + distPart + ' - ' + ag.address + refShort;\n      });\n      bodyText = header + compactLines.join('\\n');\n    }\n    if (bodyText.length > 1024) bodyText = trunc(bodyText, 1024);\n\n    const rows = topAgencies.map((ag) => {\n      const rowTitle = trunc(stripCourierPrefix(ag.name), 24);\n      const prefixDesc = (isGps && ag.distance_km !== null)\n        ? ag.distance_km.toFixed(1) + ' km - '\n        : (ag.district ? ag.district + ' - ' : '');\n      return {\n        id: 'agency_' + ag.id,\n        title: rowTitle,\n        description: trunc(prefixDesc + ag.address, 72),\n      };\n    });\n\n    const nextCtx = { ...prevContext, candidateAgencies: topAgencies };\n    return [{\n      json: makeOutcome({\n        nextStep: 'SELECTING_AGENCY',\n        nextContextData: nextCtx,\n        replyMessage: '',\n        replyButtons: [],\n        replyInteractive: {\n          type: 'list',\n          body: { text: bodyText },\n          footer: { text: trunc('O responde del 1 al ' + topAgencies.length + ' para elegir sede.', 60) },\n          action: {\n            button: trunc('Elegir sede', 20),\n            sections: [{ title: trunc('Sedes ' + brandLabel, 24), rows }],\n          },\n        },\n      }),\n    }];\n  }\n\n  const olvaHint = prevContext.brand === 'olva'\n    ? ' Si no aparece por GPS (algunas sedes Olva no tienen coordenadas), prueba escribiendo el *distrito o ciudad* o cambia a *Shalom* (511 sedes).'\n    : '';\n\n  return [{\n    json: makeOutcome({\n      nextStep: 'AWAITING_LOCATION',\n      nextContextData: prevContext,\n      replyMessage: 'No encontramos sedes de *' + brandLabel + '* para esa búsqueda.' + olvaHint + ' Envía tu *ubicación GPS* o escribe otro distrito o ciudad (ej. \"Trujillo\", \"Miraflores\", \"Los Olivos\").',\n      replyButtons: [\n        btn('Cambiar courier', 'btn_change_courier'),\n        btn('Salir al menú', 'v2:FLOW:cancel'),\n      ],\n    }),\n  }];\n}\n\nif (currentStep === 'SELECTING_AGENCY') {\n  const brandLabel = prevContext.brandLabel || (prevContext.brand === 'olva' ? 'Olva Courier' : 'Shalom');\n\n  if (interactiveId === 'btn_order_change_agency' || lowerText === 'cambiar sede') {\n    const cleanedCtx = { ...prevContext };\n    delete cleanedCtx.candidateAgencies;\n    delete cleanedCtx.selectedAgency;\n    return [{ json: locationPromptOutcome(cleanedCtx, brandLabel) }];\n  }\n\n  if (interactiveId === 'btn_change_courier' || lowerText === 'cambiar courier') {\n    const cleanedCtx = { ...prevContext };\n    delete cleanedCtx.brand;\n    delete cleanedCtx.brandLabel;\n    delete cleanedCtx.candidateAgencies;\n    delete cleanedCtx.selectedAgency;\n    return [{ json: courierPromptOutcome(cleanedCtx, '¿Con qué courier deseas enviar tu paquete?') }];\n  }\n\n  const candidates = Array.isArray(prevContext.candidateAgencies) ? prevContext.candidateAgencies : [];\n  if (candidates.length === 0) {\n    return [{ json: locationPromptOutcome(prevContext, brandLabel) }];\n  }\n\n  let selected = null;\n  if (interactiveId.startsWith('agency_')) {\n    const targetId = Number(interactiveId.slice('agency_'.length));\n    selected = candidates.find((ag) => Number(ag.id) === targetId) || null;\n  }\n  if (!selected && /^[1-5]$/.test(rawText)) {\n    const idx = Number(rawText) - 1;\n    if (idx >= 0 && idx < candidates.length) selected = candidates[idx];\n  }\n  if (!selected && lowerText) {\n    const exactMatches = candidates.filter((ag) => {\n      const fullLower = String(ag.name ?? '').trim().toLowerCase();\n      const shortLower = stripCourierPrefix(ag.name).toLowerCase();\n      return fullLower === lowerText || shortLower === lowerText;\n    });\n    if (exactMatches.length === 1) selected = exactMatches[0];\n  }\n\n  if (selected) {\n    return [{ json: buildOrderSummaryOutcome(prevContext, selected) }];\n  }\n\n  return [{\n    json: makeOutcome({\n      nextStep: 'SELECTING_AGENCY',\n      nextContextData: prevContext,\n      replyMessage: 'No pude identificar la sede seleccionada. Responde con un número del *1 al ' + candidates.length + '* de la lista, o usa los botones:',\n      replyButtons: [\n        btn('Cambiar sede', 'btn_order_change_agency'),\n        btn('Salir al menú', 'v2:FLOW:cancel'),\n      ],\n    }),\n  }];\n}\n\nif (currentStep === 'CONFIRMING_ORDER') {\n  const brandLabel = prevContext.brandLabel || (prevContext.brand === 'olva' ? 'Olva Courier' : 'Shalom');\n\n  if (interactiveId === 'btn_order_change_agency' || lowerText === 'cambiar sede') {\n    const cleanedCtx = { ...prevContext };\n    delete cleanedCtx.candidateAgencies;\n    delete cleanedCtx.selectedAgency;\n    return [{ json: locationPromptOutcome(cleanedCtx, brandLabel) }];\n  }\n\n  const confirmWords = ['confirmar', 'si', 'sí', 'ok', 'confirmo'];\n  if (interactiveId === 'btn_order_confirm' || confirmWords.includes(lowerText)) {\n    const dni = String(prevContext.dni ?? '').trim();\n    const fullName = String(prevContext.fullName ?? '').trim();\n    const recipientPhone = String(prevContext.recipientPhone ?? '').trim();\n    const agencyId = Number(prevContext.selectedAgency?.id ?? 0);\n\n    if (senderId && /^\\d{8}$/.test(dni) && fullName && /^9\\d{8}$/.test(recipientPhone) && Number.isInteger(agencyId) && agencyId > 0) {\n      return [{\n        json: makeOutcome({\n          nextStep: 'AI_ADVISOR',\n          nextContextData: {},\n          shouldCreateOrder: true,\n          orderCustomerPhone: senderId,\n          orderDni: dni,\n          orderFullName: fullName,\n          orderRecipientPhone: recipientPhone,\n          orderAgencyId: agencyId,\n          orderRawPayload: {\n            senderId,\n            senderName,\n            conversationId: String(triggerItem.conversationId ?? ''),\n            accountId: String(triggerItem.accountId ?? ''),\n            brand: String(prevContext.brand || prevContext.selectedAgency?.brand || ''),\n            brandLabel,\n            dni,\n            fullName,\n            nombres: String(prevContext.nombres ?? ''),\n            apellidoPaterno: String(prevContext.apellidoPaterno ?? ''),\n            apellidoMaterno: String(prevContext.apellidoMaterno ?? ''),\n            recipientPhone,\n            isFixture: Boolean(prevContext.isFixture),\n            selectedAgency: prevContext.selectedAgency,\n            simulatedOrder: getSimulatedOrder(prevContext),\n            confirmedVia: interactiveId || rawText,\n          },\n          previousContextData: prevContext,\n        }),\n      }];\n    }\n\n    return [{\n      json: dniPromptOutcome(\n        cleanStartCtx,\n        'Faltan datos necesarios para confirmar el pedido de prueba. Toca *Usar datos prueba* o escribe *12345678*:'\n      ),\n    }];\n  }\n\n  return [{\n    json: makeOutcome({\n      nextStep: 'CONFIRMING_ORDER',\n      nextContextData: prevContext,\n      replyMessage: 'Tu pedido de prueba está listo. Toca *Confirmar pedido* para ver la ficha completa, *Cambiar sede* o *Salir al menú*:',\n      replyButtons: [\n        btn('Confirmar pedido', 'btn_order_confirm'),\n        btn('Cambiar sede', 'btn_order_change_agency'),\n        btn('Salir al menú', 'v2:FLOW:cancel'),\n      ],\n    }),\n  }];\n}\n\nreturn [{\n  json: dniPromptOutcome(\n    cleanStartCtx,\n    'Vamos con la prueba de *Envíos por Agencia*. Toca *Usar datos prueba* (o escribe *12345678*) para simular al instante:'\n  ),\n}];"
+      },
+      "notes": "Deterministic 8-state bot transition engine for ReferGo Plan Basico. Reads trigger and merged pre-lookup result without side effects."
+    },
+    {
+      "id": "6e4e7fe9-4e93-4b4e-8ef8-02699226bce7",
+      "name": "Should persist order?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1024,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "should-create-order",
+              "leftValue": "={{ $json.shouldCreateOrder }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      }
+    },
+    {
+      "id": "087c72b8-db54-4cf9-b93a-7656e8129b81",
+      "name": "Create confirmed order",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1248,
+        224
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH claimed AS (\n  UPDATE refergo_bot.bot_sessions\n  SET current_step = 'AI_ADVISOR',\n      updated_at = NOW()\n  WHERE phone_number = LEFT($1, 64)\n    AND current_step = 'CONFIRMING_ORDER'\n  RETURNING phone_number\n),\nins AS (\n  INSERT INTO refergo_bot.orders (\n    customer_phone,\n    dni,\n    full_name,\n    recipient_phone,\n    agency_id,\n    status,\n    is_demo,\n    raw_payload\n  )\n  SELECT LEFT($1, 64), $2, $3, $4, $5, 'CONFIRMED', TRUE, $6::jsonb\n  FROM claimed\n  RETURNING id\n),\nlatest AS (\n  SELECT id\n  FROM refergo_bot.orders\n  WHERE customer_phone = LEFT($1, 64)\n    AND dni = $2\n    AND agency_id = $5\n    AND created_at >= NOW() - INTERVAL '5 minutes'\n  ORDER BY id DESC\n  LIMIT 1\n)\nSELECT\n  COALESCE((SELECT id FROM ins), 0)::int AS id,\n  ((SELECT id FROM ins) IS NOT NULL) AS created_now,\n  COALESCE((SELECT id FROM latest), 0)::int AS existing_order_id;",
+        "options": {
+          "queryReplacement": "={{ [\n  String($('Advance shipping state machine').first().json.orderCustomerPhone ?? ''),\n  String($('Advance shipping state machine').first().json.orderDni ?? ''),\n  String($('Advance shipping state machine').first().json.orderFullName ?? ''),\n  String($('Advance shipping state machine').first().json.orderRecipientPhone ?? ''),\n  Number($('Advance shipping state machine').first().json.orderAgencyId ?? 0),\n  JSON.stringify($('Advance shipping state machine').first().json.orderRawPayload ?? {})\n] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "c2348dc8-9609-4fa1-b05f-5000a612cfbc",
+      "name": "Format order confirmation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1536,
+        128
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "oc-step",
+              "name": "nextStep",
+              "type": "string",
+              "value": "AI_ADVISOR"
+            },
+            {
+              "id": "oc-ctx",
+              "name": "nextContextData",
+              "type": "object",
+              "value": "={{ (() => {\n  const orderRow = $('Create confirmed order').first(0)?.json ?? {};\n  const stateOut = $('Advance shipping state machine').first().json ?? {};\n  const orderId = Number(orderRow.id ?? 0);\n  const ctx = {\n    demoCompleted: true,\n    lastVertical: 'shipping',\n    lastOrderId: orderId,\n    lastBrandLabel: String(stateOut.orderRawPayload?.brandLabel || stateOut.orderRawPayload?.selectedAgency?.brand || ''),\n    lastAgencyName: String(stateOut.orderRawPayload?.selectedAgency?.name || ''),\n  };\n  const sim = stateOut.orderRawPayload?.simulatedOrder;\n  if (sim && typeof sim === 'object' && String(sim.product ?? '').trim()) {\n    ctx.lastSimulatedOrder = sim;\n  }\n  const prevLeadProfile = stateOut.previousContextData?.leadProfile;\n  if (prevLeadProfile && typeof prevLeadProfile === 'object' && !Array.isArray(prevLeadProfile) && Object.keys(prevLeadProfile).length > 0) {\n    ctx.leadProfile = prevLeadProfile;\n  }\n  return ctx;\n})() }}"
+            },
+            {
+              "id": "oc-msg",
+              "name": "replyMessage",
+              "type": "string",
+              "value": "={{ (() => {\n  const orderRow = $('Create confirmed order').first(0)?.json ?? {};\n  const stateOut = $('Advance shipping state machine').first().json ?? {};\n  const orderId = Number(orderRow.id ?? 0);\n  const sim = stateOut.orderRawPayload?.simulatedOrder;\n  const simProduct = String(sim?.product ?? '').trim();\n  const ag = stateOut.orderRawPayload?.selectedAgency ?? {};\n  const brandLabel = String(stateOut.orderRawPayload?.brandLabel || ag.brand || 'Shalom');\n  const isFixture = Boolean(stateOut.orderRawPayload?.isFixture);\n  const dniLabel = isFixture ? '12345678 (Datos de prueba)' : (String(stateOut.orderDni ?? '') + ' (Validado)');\n  const refPart = ag.reference ? ' (Ref: ' + ag.reference + ')' : '';\n  const productBlock = simProduct\n    ? ('• Producto: ' + simProduct + (sim.variant ? ' (' + sim.variant + ')' : '') + (sim.totalPrice ? ' — ' + sim.totalPrice : '') + '\\n')\n    : '';\n  return (\n    '✅ *Pedido confirmado (#RG-DEMO-' + orderId + ')*\\n' +\n    'Tu cliente recibe confirmación inmediata:\\n' +\n    '• Destinatario: ' + (stateOut.orderFullName ?? '') + ' (' + (stateOut.orderRecipientPhone ?? '') + ')\\n' +\n    '• Agencia ' + brandLabel + ': ' + (ag.name ?? '') + '\\n' +\n    '• Dirección: ' + (ag.address ?? '') + '\\n\\n' +\n    '*[VISTA DUEÑO — Ficha lista para despacho]*\\n' +\n    '• Código: #RG-DEMO-' + orderId + '\\n' +\n    productBlock +\n    '• DNI: ' + dniLabel + '\\n' +\n    '• Titular: ' + (stateOut.orderFullName ?? '') + ' · Cel: ' + (stateOut.orderRecipientPhone ?? '') + '\\n' +\n    '• Courier: ' + brandLabel + ' — ' + (ag.name ?? '') + '\\n' +\n    '• Sede: ' + (ag.address ?? '') + refPart + '\\n\\n' +\n    'Así recibirías cada despacho listo sin transcribir datos a mano. ¿Qué otro rubro quieres ver en vivo o qué consulta tienes sobre tu negocio?'\n  );\n})() }}"
+            },
+            {
+              "id": "oc-btns",
+              "name": "replyButtons",
+              "type": "array",
+              "value": "={{ [{ type: 'postback', title: 'Citas / Delivery', payload: 'v2:MODE:services' }, { type: 'postback', title: 'Otro rubro / Medida', payload: 'v2:MODE:custom' }] }}"
+            },
+            {
+              "id": "oc-int",
+              "name": "replyInteractive",
+              "type": "object",
+              "value": "={{ {} }}"
+            },
+            {
+              "id": "oc-id",
+              "name": "orderId",
+              "type": "number",
+              "value": "={{ Number($('Create confirmed order').first(0)?.json?.id ?? 0) }}"
+            },
+            {
+              "id": "oc-saved",
+              "name": "orderSaved",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "oc-bridge-msg",
+              "name": "bridgeMessage",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "oc-bridge-btns",
+              "name": "bridgeButtons",
+              "type": "array",
+              "value": "={{ [] }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      }
+    },
+    {
+      "id": "a710646d-55c7-40b1-940c-d09068b9e506",
+      "name": "Normalize turn outcome",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        320
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "67e2ba3f-df5c-4cee-bd71-5fcc9ec875db",
+      "name": "Pass non-order turn",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1472,
+        512
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "no-step",
+              "name": "nextStep",
+              "type": "string",
+              "value": "={{ $('Advance shipping state machine').first().json.nextStep ?? 'IDLE' }}"
+            },
+            {
+              "id": "no-ctx",
+              "name": "nextContextData",
+              "type": "object",
+              "value": "={{ $('Advance shipping state machine').first().json.nextContextData ?? {} }}"
+            },
+            {
+              "id": "no-msg",
+              "name": "replyMessage",
+              "type": "string",
+              "value": "={{ $('Advance shipping state machine').first().json.replyMessage ?? '' }}"
+            },
+            {
+              "id": "no-btns",
+              "name": "replyButtons",
+              "type": "array",
+              "value": "={{ $('Advance shipping state machine').first().json.replyButtons ?? [] }}"
+            },
+            {
+              "id": "no-int",
+              "name": "replyInteractive",
+              "type": "object",
+              "value": "={{ $('Advance shipping state machine').first().json.replyInteractive ?? {} }}"
+            },
+            {
+              "id": "no-id",
+              "name": "orderId",
+              "type": "number",
+              "value": 0
+            },
+            {
+              "id": "no-saved",
+              "name": "orderSaved",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "no-bridge-msg",
+              "name": "bridgeMessage",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "no-bridge-btns",
+              "name": "bridgeButtons",
+              "type": "array",
+              "value": "={{ [] }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      }
+    },
+    {
+      "id": "56c3133b-3796-419c-9c9e-73b8253718a0",
+      "name": "Handle order save failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1472,
+        320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "of-step",
+              "name": "nextStep",
+              "type": "string",
+              "value": "CONFIRMING_ORDER"
+            },
+            {
+              "id": "of-ctx",
+              "name": "nextContextData",
+              "type": "object",
+              "value": "={{ $('Advance shipping state machine').first().json.previousContextData ?? {} }}"
+            },
+            {
+              "id": "of-msg",
+              "name": "replyMessage",
+              "type": "string",
+              "value": "No pudimos guardar tu pedido de prueba en este momento por un problema temporal. Tus datos siguen guardados. ¿Deseas reintentar?"
+            },
+            {
+              "id": "of-btns",
+              "name": "replyButtons",
+              "type": "array",
+              "value": "={{ [{ type: 'postback', title: 'Reintentar', payload: 'btn_order_confirm' }, { type: 'postback', title: 'Cambiar sede', payload: 'btn_order_change_agency' }, { type: 'postback', title: 'Salir al menú', payload: 'v2:FLOW:cancel' }] }}"
+            },
+            {
+              "id": "of-int",
+              "name": "replyInteractive",
+              "type": "object",
+              "value": "={{ {} }}"
+            },
+            {
+              "id": "of-id",
+              "name": "orderId",
+              "type": "number",
+              "value": 0
+            },
+            {
+              "id": "of-saved",
+              "name": "orderSaved",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "of-bridge-msg",
+              "name": "bridgeMessage",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "of-bridge-btns",
+              "name": "bridgeButtons",
+              "type": "array",
+              "value": "={{ [] }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      }
+    },
+    {
+      "id": "0f88771e-2055-4c94-8d4d-2ec791ae86a3",
+      "name": "Update bot session",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1552,
+        224
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "UPDATE refergo_bot.bot_sessions\nSET current_step = $2,\n    context_data = $3::jsonb,\n    updated_at = NOW()\nWHERE phone_number = $1\nRETURNING phone_number, current_step;",
+        "options": {
+          "queryReplacement": "={{ [\n  String($('When Executed by Another Workflow').first().json.senderId ?? ''),\n  String($('Normalize turn outcome').first().json.nextStep ?? 'IDLE'),\n  JSON.stringify($('Normalize turn outcome').first().json.nextContextData ?? {})\n] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "7fb2ca66-692b-434a-82f7-72f95e1f7e43",
+      "name": "Send WhatsApp reply",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1776,
+        128
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_SEND_WHATSAPP}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "message",
+              "id": "message",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "buttons",
+              "id": "buttons",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "interactive",
+              "id": "interactive",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('When Executed by Another Workflow').first().json.accountId ?? '' }}",
+            "conversationId": "={{ $('When Executed by Another Workflow').first().json.conversationId ?? '' }}",
+            "message": "={{ $('Normalize turn outcome').first().json.replyMessage ?? '' }}",
+            "buttons": "={{ $('Normalize turn outcome').first().json.replyButtons ?? [] }}",
+            "interactive": "={{ $('Normalize turn outcome').first().json.replyInteractive ?? {} }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "b46df87b-97b4-4d99-86e1-ed58a9e2c0cb",
+      "name": "Return turn result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2448,
+        224
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ret-sent",
+              "name": "replySent",
+              "type": "boolean",
+              "value": "={{ (() => { try { return Boolean($('Send WhatsApp reply').first()?.json?.success === true); } catch { return false; } })() }}"
+            },
+            {
+              "id": "ret-bridge-sent",
+              "name": "bridgeSent",
+              "type": "boolean",
+              "value": "={{ (() => { try { const shouldBridge = Boolean($('Send WhatsApp reply').first()?.json?.success === true) && String($('Normalize turn outcome').first().json.bridgeMessage ?? '').trim().length > 0; return shouldBridge && Boolean($('Send post-demo bridge message').first(0)?.json?.success === true); } catch { return false; } })() }}"
+            },
+            {
+              "id": "ret-step",
+              "name": "currentStep",
+              "type": "string",
+              "value": "={{ $('Normalize turn outcome').first().json.nextStep ?? 'AI_ADVISOR' }}"
+            },
+            {
+              "id": "ret-order-id",
+              "name": "orderId",
+              "type": "number",
+              "value": "={{ Number($('Normalize turn outcome').first().json.orderId ?? 0) }}"
+            },
+            {
+              "id": "ret-order-saved",
+              "name": "orderSaved",
+              "type": "boolean",
+              "value": "={{ Boolean($('Normalize turn outcome').first().json.orderSaved) }}"
+            },
+            {
+              "id": "ret-msg-id",
+              "name": "messageId",
+              "type": "string",
+              "value": "={{ (() => { try { return String($('Send WhatsApp reply').first()?.json?.messageId ?? $('Notify session DB error').first()?.json?.messageId ?? ''); } catch { return ''; } })() }}"
+            },
+            {
+              "id": "ret-bridge-msg-id",
+              "name": "bridgeMessageId",
+              "type": "string",
+              "value": "={{ (() => { try { const shouldBridge = Boolean($('Send WhatsApp reply').first()?.json?.success === true) && String($('Normalize turn outcome').first().json.bridgeMessage ?? '').trim().length > 0; return shouldBridge ? String($('Send post-demo bridge message').first(0)?.json?.messageId ?? '') : ''; } catch { return ''; } })() }}"
+            },
+            {
+              "id": "ret-err",
+              "name": "error",
+              "type": "string",
+              "value": "={{ (() => { try { const shouldBridge = Boolean($('Send WhatsApp reply').first()?.json?.success === true) && String($('Normalize turn outcome').first().json.bridgeMessage ?? '').trim().length > 0; const e = $('Send WhatsApp reply').first()?.json?.error ?? $('Notify session DB error').first()?.json?.error ?? (shouldBridge ? ($('Send post-demo bridge message').first(1)?.json?.error ?? $('Send post-demo bridge message').first(0)?.json?.error) : '') ?? ''; return typeof e === 'string' ? e : String(e?.message ?? ''); } catch { return ''; } })() }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      }
+    },
+    {
+      "id": "edd65632-4979-4e74-9e3e-92dc0c906701",
+      "name": "Notify session DB error",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1776,
+        320
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_SEND_WHATSAPP}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "message",
+              "id": "message",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "buttons",
+              "id": "buttons",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "interactive",
+              "id": "interactive",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('When Executed by Another Workflow').first().json.accountId ?? '' }}",
+            "conversationId": "={{ $('When Executed by Another Workflow').first().json.conversationId ?? '' }}",
+            "message": "Tuvimos un problema temporal al guardar tu sesión. Por favor intenta nuevamente o toca *Salir al menú*.",
+            "buttons": "={{ [{ type: 'postback', title: 'Salir al menú', payload: 'v2:FLOW:cancel' }] }}",
+            "interactive": "={{ {} }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "bb14334f-df47-4bf7-81f9-08920d252721",
+      "name": "Should send post-demo bridge?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2000,
+        128
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "should-send-bridge",
+              "leftValue": "={{ Boolean($('Send WhatsApp reply').first().json?.success === true) && String($('Normalize turn outcome').first().json.bridgeMessage ?? '').trim().length > 0 }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      }
+    },
+    {
+      "id": "698e6a14-a673-4058-b948-04d6d3084955",
+      "name": "Send post-demo bridge message",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2224,
+        32
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_SEND_WHATSAPP}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "message",
+              "id": "message",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "buttons",
+              "id": "buttons",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "interactive",
+              "id": "interactive",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('When Executed by Another Workflow').first().json.accountId ?? '' }}",
+            "buttons": "={{ $('Normalize turn outcome').first().json.bridgeButtons ?? [] }}",
+            "conversationId": "={{ $('When Executed by Another Workflow').first().json.conversationId ?? '' }}",
+            "interactive": "={{ {} }}",
+            "message": "={{ $('Normalize turn outcome').first().json.bridgeMessage ?? '' }}"
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "3cf7b826-f01f-4293-b32d-e5886b8b2d35",
+      "name": "Check real DNI rate limit",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        384,
+        32
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [String($('When Executed by Another Workflow').first().json.senderId ?? '')] }}"
+        },
+        "query": "INSERT INTO refergo_bot.rate_limits (phone_number, metric, bucket_date, count)\nVALUES (LEFT($1, 64), 'real_dni_lookups', (NOW() AT TIME ZONE 'America/Lima')::date, 1)\nON CONFLICT (phone_number, metric, bucket_date) DO UPDATE\nSET count = refergo_bot.rate_limits.count + 1,\n    updated_at = NOW()\nRETURNING count, (count <= 2) AS allowed;",
+        "resource": "database"
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "54880344-9d89-4e1a-b3f2-2fc11ecbd4a6",
+      "name": "Is real DNI lookup allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        528,
+        32
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "dni-rl-allowed",
+              "leftValue": "={{ Boolean($json.allowed === true || $json.allowed === 'true') }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      }
+    },
+    {
+      "id": "55fe97f8-510f-4f1d-b745-87717815eaf1",
+      "name": "Build DNI rate limit result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        704,
+        192
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "drl-valid",
+              "name": "valid",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "drl-fix",
+              "name": "isFixture",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "drl-code",
+              "name": "errorCode",
+              "type": "string",
+              "value": "DNI_RATE_LIMITED"
+            },
+            {
+              "id": "drl-err",
+              "name": "error",
+              "type": "string",
+              "value": "Limite diario de consultas reales de DNI alcanzado."
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      }
+    },
+    {
+      "id": "3e59fea9-5ab0-419f-9877-bd05320b262d",
+      "name": "Is order created now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1360,
+        128
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "created-now-check",
+              "leftValue": "={{ Boolean($json.created_now === true || $json.created_now === 'true') }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      }
+    },
+    {
+      "id": "260150a5-b60e-4755-9005-0520d802aaf4",
+      "name": "Skip duplicate order confirmation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1808,
+        -48
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dup-sent",
+              "name": "replySent",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "dup-bridge",
+              "name": "bridgeSent",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "dup-step",
+              "name": "currentStep",
+              "type": "string",
+              "value": "AI_ADVISOR"
+            },
+            {
+              "id": "dup-oid",
+              "name": "orderId",
+              "type": "number",
+              "value": "={{ Number($('Create confirmed order').first(0)?.json?.existing_order_id ?? 0) }}"
+            },
+            {
+              "id": "dup-saved",
+              "name": "orderSaved",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "dup-mid",
+              "name": "messageId",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "dup-bmid",
+              "name": "bridgeMessageId",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "dup-err",
+              "name": "error",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Route pre-lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route pre-lookup": {
+      "main": [
+        [
+          {
+            "node": "Merge pre-lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup Agencies",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge pre-lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup DNI": {
+      "main": [
+        [
+          {
+            "node": "Merge pre-lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge pre-lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge pre-lookup result": {
+      "main": [
+        [
+          {
+            "node": "Advance shipping state machine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Agencies": {
+      "main": [
+        [
+          {
+            "node": "Merge pre-lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge pre-lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Advance shipping state machine": {
+      "main": [
+        [
+          {
+            "node": "Should persist order?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should persist order?": {
+      "main": [
+        [
+          {
+            "node": "Create confirmed order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pass non-order turn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create confirmed order": {
+      "main": [
+        [
+          {
+            "node": "Is order created now?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle order save failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format order confirmation": {
+      "main": [
+        [
+          {
+            "node": "Normalize turn outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize turn outcome": {
+      "main": [
+        [
+          {
+            "node": "Update bot session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass non-order turn": {
+      "main": [
+        [
+          {
+            "node": "Normalize turn outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle order save failure": {
+      "main": [
+        [
+          {
+            "node": "Normalize turn outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update bot session": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify session DB error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify session DB error": {
+      "main": [
+        [
+          {
+            "node": "Return turn result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send WhatsApp reply": {
+      "main": [
+        [
+          {
+            "node": "Should send post-demo bridge?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should send post-demo bridge?": {
+      "main": [
+        [
+          {
+            "node": "Send post-demo bridge message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return turn result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send post-demo bridge message": {
+      "main": [
+        [
+          {
+            "node": "Return turn result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return turn result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check real DNI rate limit": {
+      "main": [
+        [
+          {
+            "node": "Is real DNI lookup allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup DNI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is real DNI lookup allowed?": {
+      "main": [
+        [
+          {
+            "node": "Lookup DNI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build DNI rate limit result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build DNI rate limit result": {
+      "main": [
+        [
+          {
+            "node": "Merge pre-lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is order created now?": {
+      "main": [
+        [
+          {
+            "node": "Format order confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip duplicate order confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

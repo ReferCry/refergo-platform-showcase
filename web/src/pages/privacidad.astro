@@ -1,0 +1,150 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import Header from '@/components/Header.astro';
+import Footer from '@/components/Footer.astro';
+import { SITE_CONFIG, buildEmailUrl } from '@/data/site';
+
+const privacyEmailHref = buildEmailUrl(
+  'Consulta de Privacidad / Derechos ARCO — ReferGo Sandbox',
+  'Hola, deseo realizar una consulta sobre protección de datos en el sandbox de ReferGo.',
+);
+---
+
+<BaseLayout
+  title="Política de Privacidad (Ley N° 29733) | ReferGo"
+  description="Política de Privacidad y minimización de datos del sandbox técnico demostrativo de ReferGo conforme a la Ley N° 29733 y el D.S. N° 016-2024-JUS en el Perú."
+  canonicalPath="/privacidad/"
+>
+  <Header />
+  <main id="main-content" class="editorial-grid py-12 sm:py-16">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+      <article class="editorial-ticket rounded-3xl p-6 sm:p-10">
+        <header class="border-b border-hairline pb-6">
+          <p class="badge-mono inline-flex items-center gap-2 uppercase text-ink-cyan">
+            <span class="inline-block h-1.5 w-1.5 rounded-full bg-brand-cyan" aria-hidden="true"></span>
+            Sandbox Demostrativo · Ley N° 29733
+          </p>
+          <h1 class="mt-3 font-display text-3xl font-bold tracking-tight text-ink sm:text-5xl">
+            Política de Privacidad
+          </h1>
+          <p class="mt-2 text-sm text-ink-muted">
+            Última actualización: diciembre de 2026 · Conforme a la Ley N° 29733 y su Reglamento vigente aprobado por D.S. N° 016-2024-JUS.
+          </p>
+        </header>
+
+        <div class="mt-8 space-y-7 text-sm leading-relaxed text-ink-secondary">
+          <section>
+            <h2 class="font-display text-lg font-bold text-ink">
+              1. Naturaleza del sitio y responsable del proyecto
+            </h2>
+            <p class="mt-2">
+              Este sitio y el bot asociado operan actualmente como{' '}
+              <strong class="font-semibold text-ink">caso de estudio de ingeniería y sandbox demostrativo no comercial</strong>{' '}
+              gestionado por <strong class="font-semibold text-ink">{SITE_CONFIG.brandName} ({SITE_CONFIG.showcase.authorHandle})</strong>.
+              No se realizan ventas ni facturación comercial activa desde este entorno. Para cualquier
+              consulta de privacidad, escribe a{' '}
+              <a
+                href={privacyEmailHref}
+                class="font-medium text-ink-cyan underline decoration-hairline-strong underline-offset-4 hover:text-ink-orange"
+              >
+                {SITE_CONFIG.showcase.contactEmail}
+              </a>.
+            </p>
+          </section>
+
+          <section>
+            <h2 class="font-display text-lg font-bold text-ink">
+              2. Minimización de datos y uso exclusivo de datos sintéticos
+            </h2>
+            <ul class="mt-2 list-disc space-y-2 pl-5">
+              <li>
+                <strong class="font-semibold text-ink">Sitio web 100 % estático:</strong> esta web no
+                tiene formularios de captura comercial, cookies de seguimiento ni endpoints de
+                recolección de datos.
+              </li>
+              <li>
+                <strong class="font-semibold text-ink">Sandbox en WhatsApp ({SITE_CONFIG.whatsapp.displayPhone}):</strong>{' '}
+                por privacidad, las consultas reales de DNI están deshabilitadas. El flujo de envío
+                funciona exclusivamente con el fixture sintético{' '}
+                <code class="font-mono text-ink-cyan">12345678 / CARLOS DEMO PEREZ</code>.
+              </li>
+              <li>
+                <strong class="font-semibold text-ink">Mensajes libres e IA:</strong> evita enviar
+                documentos reales, contraseñas o información sensible en el chat de demostración. Los
+                datos no se comercializan ni se utilizan para entrenar modelos públicos.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 class="font-display text-lg font-bold text-ink">
+              3. Proveedores tecnológicos y flujo transfronterizo
+            </h2>
+            <ul class="mt-2 list-disc space-y-2 pl-5">
+              <li>
+                <strong class="font-semibold text-ink">Google AI Studio (Gemini API):</strong>{' '}
+                procesamiento de lenguaje natural y notas de voz en las micro-simulaciones del sandbox.
+              </li>
+              <li>
+                <strong class="font-semibold text-ink">Zernio / Meta WhatsApp Cloud API (WhatsApp Coexistence):</strong>{' '}
+                transporte oficial y cifrado de mensajería bidireccional en WhatsApp.
+              </li>
+              <li>
+                <strong class="font-semibold text-ink">Telegram:</strong> entrega de alertas técnicas
+                internas ante errores del sistema.
+              </li>
+              <li>
+                <strong class="font-semibold text-ink">Cloudflare Workers Static Assets y Cloudflare R2:</strong>{' '}
+                distribución web estática con cabeceras de seguridad y copias de seguridad cifradas
+                bajo retención rotativa.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 class="font-display text-lg font-bold text-ink">
+              4. Retención y purga automática
+            </h2>
+            <p class="mt-2">
+              Ejecutamos rutinas automáticas diarias de depuración: los pedidos generados en modo
+              demo y los datos de sesiones abandonadas se purgan a los{' '}
+              <strong class="font-semibold text-ink">7 días</strong>, los historiales de chat y
+              registros técnicos de error se eliminan a los{' '}
+              <strong class="font-semibold text-ink">30 días</strong>, y cualquier escalamiento
+              técnico cerrado se depura a los <strong class="font-semibold text-ink">90 días</strong>.
+            </p>
+          </section>
+
+          <section class="rounded-2xl border border-hairline bg-elevated/60 p-5">
+            <h2 class="font-display text-lg font-bold text-ink">
+              5. Derechos ARCO y contacto
+            </h2>
+            <p class="mt-2">
+              Si interactuaste con el sandbox y deseas solicitar acceso, rectificación o eliminación
+              inmediata de tu historial de prueba, escríbenos a{' '}
+              <a
+                href={privacyEmailHref}
+                class="font-medium text-ink-cyan underline decoration-hairline-strong underline-offset-4 hover:text-ink-orange"
+              >
+                {SITE_CONFIG.showcase.contactEmail}
+              </a>.
+            </p>
+          </section>
+        </div>
+
+        <footer class="waybill-divider mt-8 flex flex-wrap items-center justify-between gap-4 pt-6 text-xs text-ink-muted">
+          <a
+            href="/"
+            class="font-semibold text-ink-cyan underline decoration-hairline-strong underline-offset-4 hover:text-ink-orange"
+          >
+            ← Volver al inicio
+          </a>
+          <a href="/terminos/" class="hover:text-ink hover:underline">
+            Términos del Sandbox Demostrativo
+          </a>
+        </footer>
+      </article>
+    </div>
+  </main>
+  <Footer />
+</BaseLayout>

@@ -1,0 +1,348 @@
+{
+  "name": "Find nearest agencies",
+  "description": "Hybrid Shalom/Olva agency lookup sub-workflow against refergo_bot.agencies: Haversine GPS ranking with accent-insensitive tokenized text fallback. Inputs: brand, lat, lng, queryText, limit. Returns { found, searchMode, count, agencies, error }.",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "nodes": [
+    {
+      "id": "06c4258b-30b8-4307-b7b0-aa18b7fc01c5",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        144
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "brand",
+              "type": "string"
+            },
+            {
+              "name": "lat",
+              "type": "number"
+            },
+            {
+              "name": "lng",
+              "type": "number"
+            },
+            {
+              "name": "queryText",
+              "type": "string"
+            },
+            {
+              "name": "limit",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f5e494c5-cf13-4cd0-ac50-2290fd01edff",
+      "name": "Has GPS coordinates",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        144
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "gps-valid",
+              "leftValue": "={{ (() => { const t = $('When Executed by Another Workflow').item.json; const lat = Number(t.lat); const lng = Number(t.lng); return Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0; })() }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      }
+    },
+    {
+      "id": "884f9156-4341-4fad-9c3c-bba2410be983",
+      "name": "Search agencies by GPS",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        448,
+        48
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH candidates AS (\n    SELECT\n        id,\n        brand,\n        name,\n        department,\n        province,\n        district,\n        address,\n        reference,\n        ROUND(\n            (6371 * ACOS(LEAST(1.0, GREATEST(-1.0,\n                COS(RADIANS($2::double precision)) * COS(RADIANS(lat)) * COS(RADIANS(lng) - RADIANS($3::double precision))\n                + SIN(RADIANS($2::double precision)) * SIN(RADIANS(lat))\n            ))))::numeric,\n            2\n        )::double precision AS distance_km\n    FROM refergo_bot.agencies\n    WHERE active = TRUE\n      AND lat IS NOT NULL\n      AND lng IS NOT NULL\n      AND ($1 = '' OR LOWER(brand) = LOWER($1))\n    ORDER BY distance_km ASC, id ASC\n    LIMIT GREATEST(1, LEAST(COALESCE(NULLIF($4::int, 0), 5), 10))\n)\nSELECT\n    COALESCE(json_agg(candidates), '[]'::json) AS agencies,\n    COUNT(*)::int AS count\nFROM candidates;",
+        "options": {
+          "queryReplacement": "={{ [String($('When Executed by Another Workflow').item.json.brand ?? '').trim(), Number($('When Executed by Another Workflow').item.json.lat), Number($('When Executed by Another Workflow').item.json.lng), Number($('When Executed by Another Workflow').item.json.limit || 5)] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "032b29ce-6a1c-4bff-b1ee-5e8265fce5f0",
+      "name": "Return GPS result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "gps-found",
+              "name": "found",
+              "value": "={{ Number($json.count ?? 0) > 0 }}",
+              "type": "boolean"
+            },
+            {
+              "id": "gps-mode",
+              "name": "searchMode",
+              "value": "gps",
+              "type": "string"
+            },
+            {
+              "id": "gps-count",
+              "name": "count",
+              "value": "={{ Number($json.count ?? 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "gps-agencies",
+              "name": "agencies",
+              "value": "={{ Array.isArray($json.agencies) ? $json.agencies : (typeof $json.agencies === 'string' ? JSON.parse($json.agencies) : []) }}",
+              "type": "array"
+            },
+            {
+              "id": "gps-err",
+              "name": "error",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f19aac6b-a46b-4cad-b744-fb1998c831dc",
+      "name": "Return database error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "db-found",
+              "name": "found",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "db-mode",
+              "name": "searchMode",
+              "value": "error",
+              "type": "string"
+            },
+            {
+              "id": "db-count",
+              "name": "count",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "db-agencies",
+              "name": "agencies",
+              "value": "={{ [] }}",
+              "type": "array"
+            },
+            {
+              "id": "db-err",
+              "name": "error",
+              "value": "={{ $json.error?.message ?? $json.message ?? 'Error al consultar sedes en Postgres.' }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "94a725db-2680-4ff8-8923-68468993076f",
+      "name": "Search agencies by text",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        448,
+        384
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH tokens AS (\n    SELECT DISTINCT LOWER(TRANSLATE(tok, 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')) AS tok\n    FROM regexp_split_to_table(TRIM($2), '\\s+') AS tok\n    WHERE LENGTH(TRIM(tok)) >= 2\n),\ntoken_count AS (\n    SELECT COUNT(*)::int AS total FROM tokens\n),\nmatched AS (\n    SELECT\n        a.id,\n        a.brand,\n        a.name,\n        a.department,\n        a.province,\n        a.district,\n        a.address,\n        a.reference,\n        NULL::double precision AS distance_km,\n        (\n            CASE WHEN LOWER(TRANSLATE(a.district, 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')) = LOWER(TRANSLATE(TRIM($2), 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')) THEN 100 ELSE 0 END\n            + CASE WHEN LOWER(TRANSLATE(a.district || ' ' || a.name, 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')) LIKE '%' || LOWER(TRANSLATE(TRIM($2), 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun')) || '%' THEN 20 ELSE 0 END\n        ) AS relevance\n    FROM refergo_bot.agencies a, token_count tc\n    WHERE a.active = TRUE\n      AND ($1 = '' OR LOWER(a.brand) = LOWER($1))\n      AND tc.total > 0\n      AND (\n          SELECT COUNT(*)\n          FROM tokens t\n          WHERE LOWER(TRANSLATE(\n              a.district || ' ' || a.province || ' ' || a.department || ' ' || a.name || ' ' || a.address || ' ' || a.reference,\n              'áéíóúüñÁÉÍÓÚÜÑ',\n              'aeiouunaeiouun'\n          )) LIKE '%' || t.tok || '%'\n      ) = tc.total\n    ORDER BY relevance DESC, a.id ASC\n    LIMIT GREATEST(1, LEAST(COALESCE(NULLIF($3::int, 0), 5), 10))\n)\nSELECT\n    COALESCE((SELECT json_agg(m) FROM (SELECT id, brand, name, department, province, district, address, reference, distance_km FROM matched) m), '[]'::json) AS agencies,\n    (SELECT COUNT(*)::int FROM matched) AS count;",
+        "options": {
+          "queryReplacement": "={{ [String($('When Executed by Another Workflow').item.json.brand ?? '').trim(), String($('When Executed by Another Workflow').item.json.queryText ?? '').trim(), Number($('When Executed by Another Workflow').item.json.limit || 5)] }}"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "aee96512-0ff6-47b9-b197-8644166ae44e",
+      "name": "Return text result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        384
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "txt-found",
+              "name": "found",
+              "value": "={{ Number($json.count ?? 0) > 0 }}",
+              "type": "boolean"
+            },
+            {
+              "id": "txt-mode",
+              "name": "searchMode",
+              "value": "text",
+              "type": "string"
+            },
+            {
+              "id": "txt-count",
+              "name": "count",
+              "value": "={{ Number($json.count ?? 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "txt-agencies",
+              "name": "agencies",
+              "value": "={{ Array.isArray($json.agencies) ? $json.agencies : (typeof $json.agencies === 'string' ? JSON.parse($json.agencies) : []) }}",
+              "type": "array"
+            },
+            {
+              "id": "txt-err",
+              "name": "error",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Has GPS coordinates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has GPS coordinates": {
+      "main": [
+        [
+          {
+            "node": "Search agencies by GPS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search agencies by text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search agencies by GPS": {
+      "main": [
+        [
+          {
+            "node": "Return GPS result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return database error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search agencies by text": {
+      "main": [
+        [
+          {
+            "node": "Return text result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return database error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

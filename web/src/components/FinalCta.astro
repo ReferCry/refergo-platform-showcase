@@ -1,0 +1,65 @@
+---
+import ReferStage from '@/components/ReferStage.astro';
+import { buildWhatsAppUrl } from '@/data/site';
+
+const whatsappHref = buildWhatsAppUrl();
+---
+
+<section id="final-cta" class="border-t border-hairline bg-surface py-14 sm:py-20">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div
+      data-reveal="curtain"
+      class="editorial-ticket relative overflow-hidden rounded-3xl border-ink-orange/35 bg-elevated/45 p-6 sm:p-10 lg:p-12"
+    >
+      <div class="grid items-center gap-8 lg:grid-cols-12">
+        <div class="lg:col-span-8">
+          <p class="badge-mono uppercase text-ink-cyan">¿Quieres evaluar este proyecto?</p>
+          <h2 class="mt-2 font-display text-3xl font-bold uppercase tracking-tight text-ink sm:text-4xl">
+            Atiende ventas, citas y envíos 24/7 sin errores
+          </h2>
+          <p class="mt-3 max-w-xl text-sm leading-relaxed text-ink-secondary sm:text-base">
+            Prueba en vivo el sandbox multirubro por WhatsApp (envíos Shalom/Olva con fixture
+            sintético 12345678, citas, delivery o leads B2B) o revisa su arquitectura abajo.
+          </p>
+
+          <div class="mt-7 flex flex-col gap-3 sm:flex-row">
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center justify-center rounded-xl bg-brand-orange px-6 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-brand-orange-hover glow-orange"
+            >
+              Probar sandbox en WhatsApp
+            </a>
+            <a
+              href="#demo"
+              class="inline-flex items-center justify-center rounded-xl border border-hairline-strong bg-surface px-6 py-3.5 text-sm font-semibold text-ink transition hover:border-ink-cyan hover:text-ink-cyan"
+            >
+              Ver arquitectura y código
+            </a>
+          </div>
+        </div>
+
+        <ReferStage
+          poseSrc="/brand/refer-pro-relax.webp"
+          poseAlt="Refer en pose confiada celebrando que tus pedidos están listos para despachar"
+          width={318}
+          height={520}
+          variant="cta"
+          imgClass="h-44 w-auto sm:h-52"
+          class="mx-auto w-full max-w-xs lg:col-span-4"
+        >
+          <div slot="props" class="relative h-full w-full">
+            <div
+              data-parallax-prop
+              data-parallax-y="10"
+              class="prop-bob badge-mono absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-ink-emerald/40 bg-surface/95 px-3 py-1 text-[10px] text-ink-emerald shadow-sm"
+            >
+              DESPACHO VERIFICADO · PERÚ
+            </div>
+          </div>
+        </ReferStage>
+      </div>
+    </div>
+  </div>
+</section>

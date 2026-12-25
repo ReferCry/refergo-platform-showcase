@@ -1,0 +1,178 @@
+---
+import ReferStage from '@/components/ReferStage.astro';
+
+const beforeChips = [
+  '15+ chats y audios sueltos',
+  'DNIs o citas con errores',
+  'Sedes cerradas o capturas sin filtro',
+];
+
+const afterChips = [
+  'IA 24/7 en WhatsApp',
+  'DNI, sede o cita validada',
+  'Ficha lista en segundos',
+];
+---
+
+<section id="problema" class="bg-canvas py-14 sm:py-20">
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="badge-mono uppercase text-ink-orange">Antes vs. Después</p>
+      <h2 class="mt-2.5 font-display text-3xl font-bold uppercase tracking-tight text-ink sm:text-4xl lg:text-5xl">
+        Del caos en chats a una operación ordenada
+      </h2>
+    </div>
+
+    <div class="mt-10 grid gap-6 lg:grid-cols-2">
+      <!-- Left: Sin ReferGo (Chaos) -->
+      <article
+        data-reveal="unfold"
+        class="editorial-ticket flex flex-col justify-between gap-5 rounded-3xl p-5 sm:p-6"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <span class="badge-mono uppercase text-ink-orange">Sin ReferGo</span>
+            <h3 class="mt-0.5 text-xl font-bold text-ink">Caos manual en WhatsApp</h3>
+          </div>
+          <span
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-elevated text-ink-orange"
+            aria-hidden="true"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </span>
+        </div>
+
+        <ReferStage
+          poseSrc="/brand/refer-chaos-chats.webp"
+          poseAlt="Refer abrumado entre chats desordenados y errores de envío"
+          width={457}
+          height={520}
+          variant="chaos"
+          imgClass="h-56 w-auto sm:h-64"
+        >
+          <div slot="props" class="relative h-full w-full">
+            <div
+              data-parallax-prop
+              data-parallax-y="16"
+              class="prop-bob absolute left-3 top-3 rounded-xl border border-ink-orange/35 bg-surface/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
+            >
+              <span class="badge-mono block text-[10px] text-ink-orange">¿DNI?</span>
+              <span class="text-[11px] font-bold text-ink">Dato incompleto</span>
+            </div>
+
+            <div
+              data-parallax-prop
+              data-parallax-y="-14"
+              class="prop-bob absolute right-3 top-4 rounded-xl border border-hairline-strong bg-surface/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
+            >
+              <span class="badge-mono block text-[10px] text-ink-orange">15+ CHATS</span>
+              <span class="text-[11px] font-bold text-ink">Por cada envío</span>
+            </div>
+
+            <div
+              data-parallax-prop
+              data-parallax-y="12"
+              class="prop-bob absolute bottom-3 right-3 rounded-xl border border-ink-orange/35 bg-surface/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
+            >
+              <span class="badge-mono block text-[10px] text-ink-orange">ALERTA ⚠️</span>
+              <span class="text-[11px] font-bold text-ink">Sede equivocada</span>
+            </div>
+          </div>
+        </ReferStage>
+
+        <ul class="flex flex-wrap gap-2" aria-label="Problemas sin ReferGo">
+          {
+            beforeChips.map((chip) => (
+              <li class="inline-flex items-center gap-2 rounded-full border border-hairline bg-elevated/80 px-3 py-1.5 text-xs font-semibold text-ink-secondary">
+                <span
+                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-orange/15 text-[10px] font-bold text-ink-orange"
+                  aria-hidden="true"
+                >
+                  !
+                </span>
+                <span>{chip}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </article>
+
+      <!-- Right: Con ReferGo (Clean) -->
+      <article
+        data-reveal="unfold"
+        class="editorial-ticket flex flex-col justify-between gap-5 rounded-3xl border-ink-cyan/40 p-5 glow-cyan sm:p-6"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <span class="badge-mono uppercase text-ink-cyan">Con ReferGo</span>
+            <h3 class="mt-0.5 text-xl font-bold text-ink">Pedidos, citas y envíos listos al instante</h3>
+          </div>
+          <span
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-ink-cyan/30 bg-elevated text-ink-cyan"
+            aria-hidden="true"
+          >
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </span>
+        </div>
+
+        <ReferStage
+          poseSrc="/brand/refer-pro-relax.webp"
+          poseAlt="Refer tranquilo con paquetes ordenados y ficha de despacho validada"
+          width={318}
+          height={520}
+          variant="clean"
+          imgClass="h-56 w-auto sm:h-64"
+        >
+          <div slot="props" class="relative h-full w-full">
+            <div
+              data-parallax-prop
+              data-parallax-y="-15"
+              class="prop-bob absolute left-3 top-3 rounded-xl border border-ink-emerald/35 bg-surface/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
+            >
+              <span class="badge-mono block text-[10px] text-ink-emerald">DNI ✅</span>
+              <span class="text-[11px] font-bold text-ink">Validado en vivo</span>
+            </div>
+
+            <div
+              data-parallax-prop
+              data-parallax-y="14"
+              class="prop-bob absolute right-3 top-4 rounded-xl border border-ink-cyan/35 bg-surface/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
+            >
+              <span class="badge-mono block text-[10px] text-ink-cyan">#RG-108</span>
+              <span class="text-[11px] font-bold text-ink">Ficha uniforme</span>
+            </div>
+
+            <div
+              data-parallax-prop
+              data-parallax-y="-12"
+              class="prop-bob absolute bottom-3 right-3 rounded-xl border border-ink-emerald/35 bg-surface/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
+            >
+              <span class="badge-mono block text-[10px] text-ink-emerald">40 SEG 📦</span>
+              <span class="text-[11px] font-bold text-ink">Listo para agencia</span>
+            </div>
+          </div>
+        </ReferStage>
+
+        <ul class="flex flex-wrap gap-2" aria-label="Ventajas con ReferGo">
+          {
+            afterChips.map((chip) => (
+              <li class="inline-flex items-center gap-2 rounded-full border border-ink-cyan/25 bg-elevated/80 px-3 py-1.5 text-xs font-semibold text-ink">
+                <span
+                  class="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-cyan/15 text-[10px] font-bold text-ink-cyan"
+                  aria-hidden="true"
+                >
+                  ✓
+                </span>
+                <span>{chip}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>

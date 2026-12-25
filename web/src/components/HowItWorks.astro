@@ -1,0 +1,156 @@
+---
+import ReferStage from '@/components/ReferStage.astro';
+
+const storySteps = [
+  {
+    step: 0,
+    title: '01 · Entiende texto, audios y DNI',
+    summary:
+      'El cliente escribe natural o envía una nota de voz. ReferGo detecta su rubro o valida DNI y celular peruano al instante en WhatsApp.',
+    pill: 'IA 24/7 · DNI 12345678 ✅',
+    accentText: 'text-ink-orange',
+  },
+  {
+    step: 1,
+    title: '02 · Catálogo verificado o flujo a medida',
+    summary:
+      'En envíos: 941 sedes activas (511 Shalom + 430 Olva en 25 departamentos) por GPS o distrito. En otros rubros: agenda cita, arma pedido local o califica lead.',
+    pill: 'GPS + Distrito · 941 sedes (Shalom + Olva)',
+    accentText: 'text-ink-cyan',
+  },
+  {
+    step: 2,
+    title: '03 · Ficha lista + Pausa 30 min',
+    summary:
+      'Envía ficha estructurada al mostrador, CRM o Sheets. Si respondes manualmente, el bot pausa 30 min ese chat bajo Ley N° 29733.',
+    pill: 'Ficha #RG-108 · Pausa 30 min · Ley N° 29733',
+    accentText: 'text-ink-emerald',
+  },
+] as const;
+---
+
+<section
+  id="como-funciona"
+  data-story-pin
+  class="border-t border-hairline bg-surface py-12 sm:py-16 lg:py-12"
+>
+  <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="badge-mono uppercase text-ink-cyan">Cómo funciona</p>
+      <h2 class="mt-2 font-display text-3xl font-bold uppercase tracking-tight text-ink sm:text-4xl lg:text-[2.65rem]">
+        Tres pasos en WhatsApp, cero fricción
+      </h2>
+    </div>
+
+    <div class="mt-8 grid items-center gap-6 lg:mt-8 lg:grid-cols-12 lg:gap-8">
+      <!-- Left Rail (Desktop) / Top Tabs (Mobile): Always-visible headings, paragraphs & facts -->
+      <div class="lg:col-span-5">
+        <div class="flex items-stretch gap-4">
+          <!-- Vertical Scroll Progress Rail (Desktop) -->
+          <div
+            class="relative hidden w-1.5 shrink-0 overflow-hidden rounded-full bg-hairline lg:block"
+            aria-hidden="true"
+          >
+            <div
+              data-story-progress
+              class="h-full w-full rounded-full bg-gradient-to-b from-brand-orange via-brand-cyan to-ink-emerald"
+            ></div>
+          </div>
+
+          <!-- 3 Interactive Step Triggers (100% visible on SSR & initial JS load for WRS/SEO) -->
+          <div
+            role="tablist"
+            aria-label="Pasos del flujo automático ReferGo"
+            class="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1 lg:gap-3.5"
+          >
+            {
+              storySteps.map((item) => (
+                <button
+                  type="button"
+                  role="tab"
+                  data-story-trigger
+                  data-story-step={String(item.step)}
+                  aria-selected={item.step === 0 ? 'true' : 'false'}
+                  data-active={item.step === 0 ? 'true' : 'false'}
+                  class="rounded-2xl border border-hairline bg-elevated/60 p-3.5 text-left sm:p-4"
+                >
+                  <span class:list={['badge-mono block text-xs font-bold', item.accentText]}>
+                    {item.title}
+                  </span>
+                  <span class="mt-1.5 block text-xs font-medium leading-snug text-ink-secondary sm:text-sm">
+                    {item.summary}
+                  </span>
+                  <span class="badge-mono mt-2 inline-block rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[10px] text-ink-muted">
+                    {item.pill}
+                  </span>
+                </button>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Visual Stage: Cross-fading decorative ReferStage illustrations only -->
+      <div class="lg:col-span-7">
+        <div class="story-scenes-stack">
+          <!-- Scene 0: DNI Verification -->
+          <div
+            role="tabpanel"
+            data-story-scene
+            data-story-step="0"
+            data-active="true"
+            aria-hidden="false"
+          >
+            <ReferStage
+              poseSrc="/brand/refer-dni-check.webp"
+              poseAlt="Refer verificando DNI, notas de voz y celular con sello de validación"
+              width={368}
+              height={520}
+              variant="step"
+              class="min-h-[24rem] justify-center sm:min-h-[28rem]"
+              imgClass="h-56 w-auto sm:h-72 lg:h-80"
+            />
+          </div>
+
+          <!-- Scene 1: Hybrid GPS / District Agency Lookup -->
+          <div
+            role="tabpanel"
+            data-story-scene
+            data-story-step="1"
+            data-active="false"
+            aria-hidden="true"
+          >
+            <ReferStage
+              poseSrc="/brand/refer-map-gps.webp"
+              poseAlt="Refer ubicando sedes Shalom y Olva Courier por GPS o distrito"
+              width={444}
+              height={520}
+              variant="step"
+              class="min-h-[24rem] justify-center sm:min-h-[28rem]"
+              imgClass="h-56 w-auto sm:h-72 lg:h-80"
+            />
+          </div>
+
+          <!-- Scene 2: Uniform Waybill + 30-Min Human Takeover + Ley 29733 -->
+          <div
+            role="tabpanel"
+            data-story-scene
+            data-story-step="2"
+            data-active="false"
+            aria-hidden="true"
+          >
+            <ReferStage
+              poseSrc="/brand/refer-dispatch-ready.webp"
+              poseAlt="Refer con ficha de mostrador lista para despachar y control humano de 30 minutos"
+              width={308}
+              height={520}
+              variant="step"
+              class="min-h-[24rem] justify-center sm:min-h-[28rem]"
+              imgClass="h-56 w-auto sm:h-72 lg:h-80"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

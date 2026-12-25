@@ -1,0 +1,106 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import Header from '@/components/Header.astro';
+import PortfolioBanner from '@/components/PortfolioBanner.astro';
+import Hero from '@/components/Hero.astro';
+import CompatibilityBar from '@/components/CompatibilityBar.astro';
+import AutomationModules from '@/components/AutomationModules.astro';
+import BeforeAfter from '@/components/BeforeAfter.astro';
+import HowItWorks from '@/components/HowItWorks.astro';
+import PricingSection from '@/components/PricingSection.astro';
+import FaqSection from '@/components/FaqSection.astro';
+import FinalCta from '@/components/FinalCta.astro';
+import LeadCaptureSection from '@/components/LeadCaptureSection.astro';
+import Footer from '@/components/Footer.astro';
+import { SITE_CONFIG } from '@/data/site';
+
+const organizationId = `${SITE_CONFIG.siteUrl}/#organization`;
+
+const organizationSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  '@id': organizationId,
+  name: SITE_CONFIG.brandName,
+  url: `${SITE_CONFIG.siteUrl}/`,
+  logo: new URL('/brand/og-cover.png', SITE_CONFIG.siteUrl).toString(),
+  email: SITE_CONFIG.showcase.contactEmail,
+  sameAs: [SITE_CONFIG.socials.instagram, SITE_CONFIG.showcase.githubUrl],
+  contactPoint: {
+    '@type': 'ContactPoint',
+    telephone: '+51-901-688-744',
+    contactType: 'technical support',
+    areaServed: 'PE',
+    availableLanguage: ['es'],
+  },
+};
+
+const websiteSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: SITE_CONFIG.brandName,
+  alternateName: 'ReferGo Automatización Inteligente',
+  url: `${SITE_CONFIG.siteUrl}/`,
+  inLanguage: 'es-PE',
+  publisher: {
+    '@id': organizationId,
+  },
+};
+
+const sourceCodeSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareSourceCode',
+  name: 'ReferGo Platform Showcase',
+  codeRepository: SITE_CONFIG.showcase.githubUrl,
+  programmingLanguage: ['TypeScript', 'SQL', 'Astro'],
+  runtimePlatform: 'Cloudflare Workers, PostgreSQL, n8n',
+  author: {
+    '@id': organizationId,
+  },
+  description: SITE_CONFIG.defaultDescription,
+};
+
+const softwareSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: SITE_CONFIG.brandName,
+  applicationCategory: 'BusinessApplication',
+  operatingSystem: 'WhatsApp',
+  description: SITE_CONFIG.defaultDescription,
+};
+---
+
+<BaseLayout>
+  <Fragment slot="head">
+    <script type="application/ld+json" set:html={JSON.stringify(websiteSchema)} />
+    <script type="application/ld+json" set:html={JSON.stringify(organizationSchema)} />
+    <script type="application/ld+json" set:html={JSON.stringify(sourceCodeSchema)} />
+    <script type="application/ld+json" set:html={JSON.stringify(softwareSchema)} />
+  </Fragment>
+  <Header />
+  <main id="main-content" class="landing-main">
+    <PortfolioBanner />
+    <Hero />
+    <CompatibilityBar />
+    <AutomationModules />
+    <BeforeAfter />
+    <HowItWorks />
+    <PricingSection />
+    <FaqSection />
+    <FinalCta />
+    <LeadCaptureSection />
+  </main>
+  <Footer />
+</BaseLayout>
+
+<script>
+  import { initV3ScrollMotion, type V3ScrollMotionHandle } from '@/lib/motion';
+
+  declare global {
+    interface Window {
+      __refergoMotionHandle?: V3ScrollMotionHandle;
+    }
+  }
+
+  window.__refergoMotionHandle?.destroy();
+  window.__refergoMotionHandle = initV3ScrollMotion();
+</script>

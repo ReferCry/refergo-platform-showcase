@@ -1,0 +1,70 @@
+{
+  "name": "Purge expired ReferGo demo data",
+  "description": "Daily 04:00 America/Lima Ley N° 29733 hygiene job purging demo orders >7d, abandoned session PII >7d, chat/delivery logs >30d, rate limits/events >14d, and closed escalations >90d.",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "{{WORKFLOW_ID_ERROR_HANDLER}}",
+    "timezone": "America/Lima"
+  },
+  "nodes": [
+    {
+      "id": "c51abac6-20bd-4045-b067-a84217f7ff85",
+      "name": "Daily 04:00 America/Lima",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 4 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1c8e5995-a440-40d7-9401-092eec6af1f9",
+      "name": "Purge expired demo data and PII",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "database",
+        "operation": "executeQuery",
+        "query": "WITH d_orders AS (\n    DELETE FROM refergo_bot.orders\n    WHERE is_demo = TRUE\n      AND created_at < NOW() - INTERVAL '7 days'\n    RETURNING 1\n),\nd_chats AS (\n    DELETE FROM public.refergo_bot_ai_chat_histories\n    WHERE created_at < NOW() - INTERVAL '30 days'\n    RETURNING 1\n),\nd_rate_limits AS (\n    DELETE FROM refergo_bot.rate_limits\n    WHERE (phone_number <> '__GLOBAL_MONTH__' AND bucket_date < ((NOW() AT TIME ZONE 'America/Lima')::date - 14))\n       OR (phone_number = '__GLOBAL_MONTH__' AND bucket_date < ((NOW() AT TIME ZONE 'America/Lima')::date - 45))\n    RETURNING 1\n),\nd_events AS (\n    DELETE FROM refergo_bot.processed_events\n    WHERE created_at < NOW() - INTERVAL '14 days'\n    RETURNING 1\n),\nd_failed AS (\n    DELETE FROM refergo_bot.failed_deliveries\n    WHERE created_at < NOW() - INTERVAL '30 days'\n    RETURNING 1\n),\nd_escalations AS (\n    DELETE FROM refergo_bot.ai_escalations\n    WHERE status IN ('HANDLED', 'DISMISSED')\n      AND created_at < NOW() - INTERVAL '90 days'\n    RETURNING 1\n),\nu_sessions AS (\n    UPDATE refergo_bot.bot_sessions\n    SET current_step = 'IDLE',\n        context_data = (\n            COALESCE(context_data, '{}'::jsonb)\n            - ARRAY[\n                'dni','fullName','nombres','apellidoPaterno','apellidoMaterno',\n                'recipientPhone','phone','location','lat','lng','brand','brandLabel',\n                'simulatedOrder','lastSimulatedOrder','agencies','candidateAgencies',\n                'selectedAgency','suspendedStep','leadProfile','selectedMode',\n                'lastAgencyName','lastOrderId','lastBrandLabel','senderName',\n                'isFixture','courier'\n            ]\n        ) || jsonb_build_object('piiPurgedAt', NOW()::text),\n        updated_at = NOW()\n    WHERE updated_at < NOW() - INTERVAL '7 days'\n      AND NOT (context_data ? 'piiPurgedAt' AND current_step = 'IDLE')\n    RETURNING 1\n)\nSELECT\n    (SELECT COUNT(*) FROM d_orders)::int AS deleted_demo_orders,\n    (SELECT COUNT(*) FROM d_chats)::int AS deleted_chat_histories,\n    (SELECT COUNT(*) FROM d_rate_limits)::int AS deleted_rate_limits,\n    (SELECT COUNT(*) FROM d_events)::int AS deleted_processed_events,\n    (SELECT COUNT(*) FROM d_failed)::int AS deleted_failed_deliveries,\n    (SELECT COUNT(*) FROM d_escalations)::int AS deleted_closed_escalations,\n    (SELECT COUNT(*) FROM u_sessions)::int AS scrubbed_abandoned_sessions,\n    (SELECT COUNT(*) FROM refergo_bot.agencies WHERE active = TRUE)::int AS active_agencies_intact;",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 04:00 America/Lima": {
+      "main": [
+        [
+          {
+            "node": "Purge expired demo data and PII",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

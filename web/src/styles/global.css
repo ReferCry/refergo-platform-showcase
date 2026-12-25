@@ -1,0 +1,594 @@
+@import "tailwindcss";
+
+/*
+ * ReferGo V2 Design Tokens — Direction A: "Editorial Logístico Luminoso"
+ * Dual Light / Dark color system built with color-scheme + light-dark() in oklch.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Raw perceptual palette anchors */
+  --raw-canvas-light: oklch(97.98% 0.0045 78.3); /* #FAF8F5 Warm Ivory Paper */
+  --raw-surface-light: oklch(100% 0 89.9); /* #FFFFFF Crisp White */
+  --raw-elevated-light: oklch(94.45% 0.0132 82.4); /* #F1ECE3 Sand Elevation */
+
+  --raw-canvas-dark: oklch(15.93% 0.023 263.2); /* #080D17 Deep Navy Canvas */
+  --raw-surface-dark: oklch(18.33% 0.0284 264.8); /* #0C121F Navy Surface */
+  --raw-elevated-dark: oklch(22.75% 0.0376 263.4); /* #131C2E Elevated Navy */
+
+  --raw-ink-light: oklch(18.33% 0.0284 264.8); /* #0C121F Deep Ink Navy */
+  --raw-ink-secondary-light: oklch(37.17% 0.0392 257.3); /* #334155 */
+  --raw-ink-muted-light: oklch(48.49% 0.0367 257.3); /* #526074 */
+
+  --raw-ink-dark: oklch(98.42% 0.0034 247.9); /* #F8FAFC */
+  --raw-ink-secondary-dark: oklch(86.9% 0.0198 252.9); /* #CBD5E1 */
+  --raw-ink-muted-dark: oklch(71.07% 0.0351 256.8); /* #94A3B8 */
+
+  --raw-border-subtle-light: oklch(87.5% 0.014 80);
+  --raw-border-subtle-dark: oklch(29% 0.032 260);
+  --raw-border-strong-light: oklch(62% 0.025 255);
+  --raw-border-strong-dark: oklch(46% 0.035 255);
+
+  --raw-orange: oklch(63.34% 0.2149 32.4); /* #F04223 */
+  --raw-orange-hover: oklch(55.5% 0.195 32.1); /* #CB3922 */
+  --raw-ink-orange-light: oklch(54.79% 0.194 32.1); /* #C92F14 (AA+ on paper) */
+  --raw-ink-orange-dark: oklch(70.7% 0.1868 33.2); /* #FF6B4D (AA+ on navy) */
+
+  --raw-cyan: oklch(68.77% 0.1306 226.1); /* #08AAD8 */
+  --raw-ink-cyan-light: oklch(52.19% 0.0997 227.4); /* #067496 (AA+ on paper) */
+  --raw-ink-cyan-dark: oklch(75.35% 0.139 232.7); /* #38BDF8 (AA+ on navy) */
+
+  --raw-emerald-light: oklch(50.81% 0.1049 165.6); /* #047857 */
+  --raw-emerald-dark: oklch(77.29% 0.1535 163.2); /* #34D399 */
+
+  /* Semantic tokens resolved automatically by computed color-scheme */
+  --bg-canvas: light-dark(var(--raw-canvas-light), var(--raw-canvas-dark));
+  --bg-surface: light-dark(var(--raw-surface-light), var(--raw-surface-dark));
+  --bg-elevated: light-dark(var(--raw-elevated-light), var(--raw-elevated-dark));
+
+  --ink-primary: light-dark(var(--raw-ink-light), var(--raw-ink-dark));
+  --ink-secondary: light-dark(var(--raw-ink-secondary-light), var(--raw-ink-secondary-dark));
+  --ink-muted: light-dark(var(--raw-ink-muted-light), var(--raw-ink-muted-dark));
+
+  --border-subtle: light-dark(var(--raw-border-subtle-light), var(--raw-border-subtle-dark));
+  --border-strong: light-dark(var(--raw-border-strong-light), var(--raw-border-strong-dark));
+
+  --accent-orange: var(--raw-orange);
+  --accent-orange-hover: var(--raw-orange-hover);
+  --ink-orange: light-dark(var(--raw-ink-orange-light), var(--raw-ink-orange-dark));
+
+  --accent-cyan: var(--raw-cyan);
+  --ink-cyan: light-dark(var(--raw-ink-cyan-light), var(--raw-ink-cyan-dark));
+
+  --accent-emerald: light-dark(var(--raw-emerald-light), var(--raw-emerald-dark));
+  --ink-emerald: var(--accent-emerald);
+
+  --header-bg: light-dark(
+    oklch(97.98% 0.0045 78.3 / 0.9),
+    oklch(15.93% 0.023 263.2 / 0.88)
+  );
+  --ticket-shadow: light-dark(
+    0 18px 40px -20px oklch(18.33% 0.0284 264.8 / 0.14),
+    0 22px 48px -20px oklch(0% 0 0 / 0.55)
+  );
+  --grid-line: light-dark(
+    oklch(18.33% 0.0284 264.8 / 0.045),
+    oklch(98.42% 0.0034 247.9 / 0.04)
+  );
+
+  --scrollbar-track: var(--bg-elevated);
+  --scrollbar-thumb: light-dark(oklch(55% 0.03 257), oklch(48% 0.035 257));
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  accent-color: light-dark(var(--raw-orange), var(--raw-cyan));
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]),
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]),
+  &[data-theme="light"] {
+    color-scheme: light;
+  }
+}
+
+/* Fallback for browsers without light-dark() support */
+@supports not (color: light-dark(white, black)) {
+  :root {
+    --bg-canvas: #FAF8F5;
+    --bg-surface: #FFFFFF;
+    --bg-elevated: #F1ECE3;
+    --ink-primary: #0C121F;
+    --ink-secondary: #334155;
+    --ink-muted: #526074;
+    --border-subtle: #DFD8CC;
+    --border-strong: #8793A5;
+    --ink-orange: #C92F14;
+    --ink-cyan: #067496;
+    --accent-emerald: #047857;
+    --header-bg: rgba(250, 248, 245, 0.92);
+  }
+
+  :root[data-theme="dark"] {
+    --bg-canvas: #080D17;
+    --bg-surface: #0C121F;
+    --bg-elevated: #131C2E;
+    --ink-primary: #F8FAFC;
+    --ink-secondary: #CBD5E1;
+    --ink-muted: #94A3B8;
+    --border-subtle: #263248;
+    --border-strong: #475569;
+    --ink-orange: #FF6B4D;
+    --ink-cyan: #38BDF8;
+    --accent-emerald: #34D399;
+    --header-bg: rgba(8, 13, 23, 0.9);
+  }
+}
+
+@theme {
+  --font-display: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Semantic V2 theme colors for Tailwind v4 utilities (bg-canvas, text-ink, border-hairline, etc.) */
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+
+  --color-ink: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-hairline: var(--border-subtle);
+  --color-hairline-strong: var(--border-strong);
+
+  --color-brand-orange: #F04223;
+  --color-brand-orange-hover: #CB3922;
+  --color-brand-cyan: #08AAD8;
+  --color-brand-cyan-deep: #067496;
+
+  --color-ink-orange: var(--ink-orange);
+  --color-ink-cyan: var(--ink-cyan);
+  --color-ink-emerald: var(--ink-emerald);
+
+  /* Legacy navy tokens kept for non-migrated surface compatibility */
+  --color-navy-950: #080D17;
+  --color-navy-900: #0C121F;
+  --color-navy-800: #131C2E;
+  --color-navy-700: #1E293B;
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 5.5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    font-size-adjust: from-font;
+    overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    font-size-adjust: from-font;
+  }
+
+  p,
+  blockquote {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink-cyan);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--accent-orange) 22%, transparent);
+    color: var(--ink-primary);
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+/* Editorial Logistics Surfaces & Utilities */
+.editorial-grid,
+.bg-tech-grid {
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.editorial-ticket {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--ticket-shadow);
+}
+
+.waybill-divider {
+  border-top: 1px dashed var(--border-strong);
+}
+
+.badge-mono {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.glow-orange {
+  box-shadow: 0 12px 28px -10px color-mix(in oklab, var(--accent-orange) 42%, transparent);
+}
+
+.glow-cyan {
+  box-shadow: 0 14px 32px -12px color-mix(in oklab, var(--accent-cyan) 34%, transparent);
+}
+
+/* Header: CSS Scroll-Driven Shrinking Bar (Progressive Enhancement) */
+.site-header {
+  background-color: var(--header-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.site-header-inner {
+  padding-block: 0.9rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+    @keyframes header-compact-padding {
+      to {
+        padding-block: 0.55rem;
+      }
+    }
+
+    @keyframes header-compact-shadow {
+      to {
+        box-shadow: 0 10px 30px -18px oklch(18.33% 0.0284 264.8 / 0.22);
+      }
+    }
+
+    .site-header {
+      animation: header-compact-shadow auto linear both;
+      animation-timeline: scroll(block root);
+      animation-range: 0px 140px;
+    }
+
+    .site-header-inner {
+      animation: header-compact-padding auto linear both;
+      animation-timeline: scroll(block root);
+      animation-range: 0px 140px;
+    }
+  }
+}
+
+/* Theme Toggle Icon Branching (stays in sync even before module script hydrates) */
+.theme-icon-sun {
+  display: none;
+}
+
+.theme-icon-moon {
+  display: inline-flex;
+}
+
+:root[data-theme="dark"] .theme-icon-sun {
+  display: inline-flex;
+}
+
+:root[data-theme="dark"] .theme-icon-moon {
+  display: none;
+}
+
+/* Native Modal Mobile Navigation Drawer (<dialog id="mobile-nav-dialog">) */
+.nav-dialog {
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-inline-start: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  inline-size: min(22rem, 88dvw);
+  max-inline-size: 100dvw;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  inset: 0;
+  inset-inline-start: auto;
+}
+
+.nav-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-dialog::backdrop {
+  background-color: oklch(8% 0.02 263 / 0.55);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-dialog {
+    opacity: 0;
+    translate: 100% 0;
+    transition:
+      opacity 0.22s ease,
+      translate 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+      display 0.24s,
+      overlay 0.24s;
+    transition-behavior: allow-discrete;
+  }
+
+  .nav-dialog[open] {
+    opacity: 1;
+    translate: 0 0;
+
+    @starting-style {
+      opacity: 0;
+      translate: 100% 0;
+    }
+  }
+
+  .nav-dialog::backdrop {
+    opacity: 0;
+    transition:
+      opacity 0.22s ease,
+      display 0.24s,
+      overlay 0.24s;
+    transition-behavior: allow-discrete;
+  }
+
+  .nav-dialog[open]::backdrop {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+/* Progressive Form Validation Utilities (post-interaction only) */
+.field-control {
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field-control::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.85;
+}
+
+.field-control:not(input[type="range"]):user-invalid,
+.field-control[aria-invalid="true"] {
+  border-color: var(--accent-orange);
+}
+
+.field-control:not(input[type="range"]):user-valid:not([aria-invalid="true"]) {
+  border-color: var(--accent-emerald);
+}
+
+.field-group:has(.field-control:not(input[type="range"]):user-invalid) .field-label,
+.field-group:has([aria-invalid="true"]) .field-label {
+  color: var(--ink-orange);
+}
+
+.field-autosize {
+  field-sizing: content;
+  resize: vertical;
+}
+
+/* Forced Colors / High Contrast Support */
+@media (forced-colors: active) {
+  .editorial-ticket,
+  .site-header,
+  .nav-dialog,
+  .field-control {
+    border-color: CanvasText;
+  }
+
+  .waybill-divider {
+    border-top-color: CanvasText;
+  }
+
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* ==========================================================================
+   ReferGo V3 Motion, Editorial ReferStage & Pinned Scrollytelling
+   ========================================================================== */
+
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+@keyframes refer-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -7px;
+  }
+}
+
+@keyframes prop-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .refer-float-img {
+    animation: refer-float 4.8s ease-in-out infinite;
+    will-change: translate;
+  }
+
+  .prop-bob {
+    animation: prop-bob 3.8s ease-in-out infinite;
+    will-change: translate;
+  }
+}
+
+/* ReferStage layered frame & variant ambient radial glows */
+.refer-stage {
+  box-shadow: var(--ticket-shadow);
+}
+
+.refer-stage[data-stage-variant="hero"] .refer-stage-glow {
+  background:
+    radial-gradient(68% 58% at 28% 22%, color-mix(in oklab, var(--accent-cyan) 20%, transparent), transparent 72%),
+    radial-gradient(64% 58% at 78% 78%, color-mix(in oklab, var(--accent-orange) 18%, transparent), transparent 72%);
+}
+
+.refer-stage[data-stage-variant="chaos"] {
+  border-color: color-mix(in oklab, var(--accent-orange) 42%, var(--border-strong));
+}
+
+.refer-stage[data-stage-variant="chaos"] .refer-stage-glow {
+  background:
+    radial-gradient(72% 62% at 50% 34%, color-mix(in oklab, var(--accent-orange) 22%, transparent), transparent 72%),
+    radial-gradient(56% 52% at 20% 85%, color-mix(in oklab, var(--accent-orange) 12%, transparent), transparent 72%);
+}
+
+.refer-stage[data-stage-variant="clean"] {
+  border-color: color-mix(in oklab, var(--accent-emerald) 40%, var(--border-strong));
+}
+
+.refer-stage[data-stage-variant="clean"] .refer-stage-glow {
+  background:
+    radial-gradient(70% 60% at 32% 28%, color-mix(in oklab, var(--accent-emerald) 20%, transparent), transparent 72%),
+    radial-gradient(60% 56% at 76% 76%, color-mix(in oklab, var(--accent-cyan) 16%, transparent), transparent 72%);
+}
+
+.refer-stage[data-stage-variant="step"] .refer-stage-glow {
+  background:
+    radial-gradient(70% 60% at 30% 24%, color-mix(in oklab, var(--accent-cyan) 20%, transparent), transparent 72%),
+    radial-gradient(58% 54% at 74% 80%, color-mix(in oklab, var(--accent-emerald) 14%, transparent), transparent 72%);
+}
+
+.refer-stage[data-stage-variant="cta"] {
+  border-color: color-mix(in oklab, var(--accent-orange) 38%, var(--border-strong));
+}
+
+.refer-stage[data-stage-variant="cta"] .refer-stage-glow {
+  background:
+    radial-gradient(68% 60% at 32% 28%, color-mix(in oklab, var(--accent-orange) 22%, transparent), transparent 72%),
+    radial-gradient(62% 56% at 75% 75%, color-mix(in oklab, var(--accent-cyan) 18%, transparent), transparent 72%);
+}
+
+/* Chapter 3 Pinned Scrollytelling: triggers, scenes & progress bar */
+.story-scenes-stack {
+  display: grid;
+}
+
+.story-scenes-stack > [data-story-scene] {
+  grid-area: 1 / 1;
+}
+
+[data-story-trigger] {
+  cursor: pointer;
+  transition:
+    border-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-story-trigger][data-active="true"] {
+  border-color: var(--accent-cyan);
+  background-color: var(--bg-surface);
+  box-shadow: var(--ticket-shadow);
+}
+
+[data-story-trigger][data-active="false"] {
+  opacity: 0.92;
+}
+
+[data-story-trigger][data-active="false"]:hover {
+  opacity: 1;
+}
+
+/* Cross-fade decorative ReferStage illustrations only (step headings & paragraphs stay visible for WRS/SEO) */
+[data-story-pin][data-story-ready="true"] [data-story-scene] {
+  transition:
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-story-pin][data-story-ready="true"] [data-story-scene][data-active="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-story-pin][data-story-ready="true"] [data-story-scene][data-active="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+[data-story-progress] {
+  transform-origin: top center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refer-float-img,
+  .prop-bob {
+    animation: none !important;
+    translate: none !important;
+    will-change: auto;
+  }
+
+  [data-story-trigger],
+  [data-story-pin][data-story-ready="true"] [data-story-scene] {
+    transition: none !important;
+    transform: none !important;
+  }
+}

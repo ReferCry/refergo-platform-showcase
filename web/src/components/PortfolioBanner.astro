@@ -1,0 +1,41 @@
+---
+import { SITE_CONFIG } from '@/data/site';
+---
+
+<aside
+  aria-label="Aviso de caso de estudio y sandbox en vivo"
+  class="border-b border-ink-cyan/25 bg-elevated/90"
+>
+  <div
+    class="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2.5 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:px-6 lg:px-8"
+  >
+    <p class="flex flex-wrap items-center gap-2 text-ink-secondary">
+      <span
+        class="badge-mono inline-flex items-center gap-1.5 rounded-full border border-ink-cyan/35 bg-surface px-2.5 py-0.5 text-[10px] font-bold uppercase text-ink-cyan"
+      >
+        <span class="h-1.5 w-1.5 rounded-full bg-ink-emerald" aria-hidden="true"></span>
+        Caso de Estudio · Sandbox en Vivo
+      </span>
+      <span>
+        Proyecto SaaS B2B de portafolio por <strong class="font-semibold text-ink">{SITE_CONFIG.showcase.authorHandle}</strong> (contratación comercial en pausa; demo técnica activa).
+      </span>
+    </p>
+
+    <div class="flex shrink-0 flex-wrap items-center gap-3">
+      <a
+        href="#demo"
+        class="font-semibold text-ink-cyan underline decoration-ink-cyan/40 underline-offset-4 transition hover:text-ink-orange"
+      >
+        Arquitectura y Sandbox →
+      </a>
+      <a
+        href={SITE_CONFIG.showcase.githubUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="font-semibold text-ink underline decoration-hairline-strong underline-offset-4 transition hover:text-ink-cyan"
+      >
+        Código en GitHub ↗
+      </a>
+    </div>
+  </div>
+</aside>

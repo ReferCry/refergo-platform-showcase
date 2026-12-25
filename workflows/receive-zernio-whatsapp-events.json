@@ -1,0 +1,1613 @@
+{
+  "name": "Receive Zernio WhatsApp events",
+  "description": "Verifies Zernio WhatsApp webhooks, enforces 4h/30m GREATEST takeover + human chat memory, runs zero-LLM Turn-1 opener, atomic 45-min expiry, rate limits, and Living Showcase routing.",
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "{{WORKFLOW_ID_ERROR_HANDLER}}"
+  },
+  "nodes": [
+    {
+      "id": "685c465c-16c4-4980-ae62-b5d7780e53d2",
+      "name": "Webhook: zernio-whatsapp",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "zernio-whatsapp",
+        "authentication": "none",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "90f43a78-0b4b-4407-b279-346254c37a02",
+      "name": "Compute Zernio HMAC signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "dataPropertyName": "computedSignature",
+        "encoding": "hex",
+        "type": "SHA256"
+      },
+      "notes": "Verifies Zernio X-Zernio-Signature against raw request body using the Crypto credential (Hmac Secret).",
+      "credentials": {
+        "crypto": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Zernio Webhook Secret"
+        }
+      }
+    },
+    {
+      "id": "104ce9c9-9cb5-41a4-b702-f99bd3a3de4d",
+      "name": "Filter valid WhatsApp events",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "sig-nonempty",
+              "leftValue": "={{ ($('Compute Zernio HMAC signature').first().json.computedSignature ?? '').trim().length > 0 && ($('Webhook: zernio-whatsapp').first().json.headers?.['x-zernio-signature'] ?? '').trim().length > 0 }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "sig-match",
+              "leftValue": "={{ ($('Compute Zernio HMAC signature').first().json.computedSignature ?? '').trim().toLowerCase() }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "={{ ($('Webhook: zernio-whatsapp').first().json.headers?.['x-zernio-signature'] ?? '').trim().toLowerCase() }}"
+            },
+            {
+              "id": "supported-event",
+              "leftValue": "={{ ['message.received', 'message.sent'].includes(String($('Webhook: zernio-whatsapp').first().json.body?.event ?? $('Webhook: zernio-whatsapp').first().json.body?.type ?? '').trim()) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            },
+            {
+              "id": "whatsapp-platform",
+              "leftValue": "={{ String($('Webhook: zernio-whatsapp').first().json.body?.account?.platform ?? $('Webhook: zernio-whatsapp').first().json.body?.message?.platform ?? $('Webhook: zernio-whatsapp').first().json.body?.data?.platform ?? '').trim().toLowerCase() }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "whatsapp"
+            },
+            {
+              "id": "whatsapp-account-id",
+              "leftValue": "={{ String($('Webhook: zernio-whatsapp').first().json.body?.account?.id ?? $('Webhook: zernio-whatsapp').first().json.body?.data?.accountId ?? '').trim() }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "{{ZERNIO_WHATSAPP_ACCOUNT_ID}}"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "notes": "Checks HMAC signature match, message.received event, incoming direction (anti-echo for Coexistence), and temporary founder BSUID whitelist."
+    },
+    {
+      "id": "e9e7d04b-2b0e-4c23-9747-8ed3976d831d",
+      "name": "Record event for idempotency",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ (() => {\n  const wh = $('Webhook: zernio-whatsapp').first().json ?? {};\n  const headers = wh.headers ?? {};\n  const body = wh.body ?? {};\n  const msg = body?.message ?? body?.data?.message ?? body?.data ?? {};\n  const eventId = [\n    headers?.['x-zernio-event-id'],\n    headers?.['X-Zernio-Event-Id'],\n    body?.id,\n    body?.eventId\n  ].map((v) => String(v ?? '').trim()).find(Boolean) ?? '';\n  const eventType = [\n    body?.event,\n    body?.type\n  ].map((v) => String(v ?? '').trim()).find(Boolean) ?? 'message.received';\n  const platformMessageId = [\n    msg?.platformMessageId,\n    msg?.wamid,\n    msg?.externalId,\n    body?.data?.platformMessageId,\n    body?.data?.messageId,\n    body?.metadata?.platformMessageId,\n    body?.metadata?.messageId,\n    msg?.id\n  ].map((v) => String(v ?? '').trim()).find(Boolean) ?? '';\n  return [eventId, eventType, platformMessageId];\n})() }}"
+        },
+        "query": "WITH raw_params AS (\n    SELECT\n        TRIM(COALESCE($1, '')) AS raw_evt_id,\n        LEFT(COALESCE(NULLIF(TRIM($2), ''), 'message.received'), 64) AS evt_type,\n        CASE\n            WHEN TRIM(COALESCE($3, '')) = '' THEN ''\n            ELSE 'msg:' || CASE\n                WHEN LOWER(TRIM(COALESCE($2, ''))) = 'message.sent' THEN 'out:'\n                ELSE 'in:'\n            END || TRIM($3)\n        END AS raw_msg_key\n),\nparams AS (\n    SELECT\n        CASE\n            WHEN raw_evt_id = '' THEN ''\n            WHEN LENGTH(raw_evt_id) <= 115 THEN raw_evt_id\n            ELSE LEFT(raw_evt_id, 75) || ':' || MD5(raw_evt_id)\n        END AS evt_id,\n        evt_type,\n        CASE\n            WHEN raw_msg_key = '' THEN ''\n            WHEN LENGTH(raw_msg_key) <= 115 THEN raw_msg_key\n            ELSE LEFT(raw_msg_key, 75) || ':' || MD5(raw_msg_key)\n        END AS msg_key\n    FROM raw_params\n),\nkeys_to_claim AS (\n    SELECT evt_id AS key_id, evt_type\n    FROM params\n    WHERE evt_id <> ''\n    UNION\n    SELECT msg_key AS key_id, evt_type\n    FROM params\n    WHERE msg_key <> ''\n),\nprior AS (\n    SELECT 1\n    FROM refergo_bot.processed_events pe\n    JOIN keys_to_claim k ON pe.event_id = k.key_id\n    LIMIT 1\n),\nins AS (\n    INSERT INTO refergo_bot.processed_events (event_id, event_type)\n    SELECT k.key_id, k.evt_type\n    FROM keys_to_claim k\n    WHERE NOT EXISTS (SELECT 1 FROM prior)\n    ORDER BY k.key_id ASC\n    ON CONFLICT (event_id) DO NOTHING\n    RETURNING event_id\n)\nSELECT\n    CASE\n        WHEN (SELECT COUNT(*) FROM keys_to_claim) = 0 THEN 'pass'\n        ELSE COALESCE(NULLIF(p.evt_id, ''), p.msg_key)\n    END AS event_id\nFROM params p\nWHERE (SELECT COUNT(*) FROM keys_to_claim) = 0\n   OR (SELECT COUNT(*) FROM ins) = (SELECT COUNT(*) FROM keys_to_claim);",
+        "resource": "database"
+      },
+      "notes": "Deduplicates X-Zernio-Event-Id in refergo_bot.processed_events; returns 0 rows on retries so downstream stops cleanly.",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "7d041c8f-e1dd-4b35-bfbf-763de68fa71b",
+      "name": "Normalize Zernio message event",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "norm-event-id",
+              "name": "eventId",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.headers?.['x-zernio-event-id'] ?? $('Webhook: zernio-whatsapp').first().json.body?.id ?? '' }}"
+            },
+            {
+              "id": "norm-event-type",
+              "name": "eventType",
+              "type": "string",
+              "value": "={{ String($('Webhook: zernio-whatsapp').first().json.body?.event ?? $('Webhook: zernio-whatsapp').first().json.body?.type ?? '').trim() }}"
+            },
+            {
+              "id": "norm-account-id",
+              "name": "accountId",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.body?.account?.id ?? $('Webhook: zernio-whatsapp').first().json.body?.data?.accountId ?? '' }}"
+            },
+            {
+              "id": "norm-conv-id",
+              "name": "conversationId",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.body?.conversation?.id ?? $('Webhook: zernio-whatsapp').first().json.body?.message?.conversationId ?? $('Webhook: zernio-whatsapp').first().json.body?.data?.conversationId ?? '' }}"
+            },
+            {
+              "id": "norm-customer-key",
+              "name": "customerKey",
+              "type": "string",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const msg = body?.message ?? body?.data?.message ?? {};\n  const conv = body?.conversation ?? body?.data?.conversation ?? {};\n  const rawDir = String(msg?.direction ?? body?.data?.direction ?? body?.direction ?? '').trim().toLowerCase();\n  const ev = String(body?.event ?? body?.type ?? '').trim();\n  const isOut = ev === 'message.sent' || rawDir === 'outgoing' || rawDir === 'outbound';\n  const candidates = isOut\n    ? [conv?.participantId, msg?.recipient?.businessScopedUserId, msg?.recipient?.id, body?.data?.recipient?.businessScopedUserId, body?.data?.recipient?.id, conv?.platformConversationId]\n    : [msg?.sender?.id, msg?.sender?.businessScopedUserId, conv?.participantId];\n  return candidates.map((v) => String(v ?? '').trim()).find(Boolean) ?? '';\n})() }}"
+            },
+            {
+              "id": "norm-sender-id",
+              "name": "senderId",
+              "type": "string",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const msg = body?.message ?? body?.data?.message ?? {};\n  const conv = body?.conversation ?? body?.data?.conversation ?? {};\n  const rawDir = String(msg?.direction ?? body?.data?.direction ?? body?.direction ?? '').trim().toLowerCase();\n  const ev = String(body?.event ?? body?.type ?? '').trim();\n  const isOut = ev === 'message.sent' || rawDir === 'outgoing' || rawDir === 'outbound';\n  if (!isOut) {\n    return [msg?.sender?.id, msg?.sender?.businessScopedUserId, conv?.participantId].map((v) => String(v ?? '').trim()).find(Boolean) ?? '';\n  }\n  return [conv?.participantId, msg?.recipient?.businessScopedUserId, msg?.recipient?.id, msg?.sender?.id].map((v) => String(v ?? '').trim()).find(Boolean) ?? '';\n})() }}"
+            },
+            {
+              "id": "norm-sender-name",
+              "name": "senderName",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.body?.message?.sender?.name ?? $('Webhook: zernio-whatsapp').first().json.body?.conversation?.participantName ?? '' }}"
+            },
+            {
+              "id": "norm-sender-username",
+              "name": "senderUsername",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.body?.message?.sender?.whatsappUsername ?? '' }}"
+            },
+            {
+              "id": "norm-direction",
+              "name": "direction",
+              "type": "string",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const rawDir = String(body?.message?.direction ?? body?.data?.direction ?? body?.direction ?? '').trim().toLowerCase();\n  const ev = String(body?.event ?? body?.type ?? '').trim();\n  if (rawDir === 'incoming' || rawDir === 'inbound') return 'incoming';\n  if (rawDir === 'outgoing' || rawDir === 'outbound') return 'outgoing';\n  if (ev === 'message.sent') return 'outgoing';\n  if (ev === 'message.received') return 'incoming';\n  return rawDir;\n})() }}"
+            },
+            {
+              "id": "norm-is-outgoing",
+              "name": "isOutgoing",
+              "type": "boolean",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const rawDir = String(body?.message?.direction ?? body?.data?.direction ?? body?.direction ?? '').trim().toLowerCase();\n  const ev = String(body?.event ?? body?.type ?? '').trim();\n  return ev === 'message.sent' || rawDir === 'outgoing' || rawDir === 'outbound';\n})() }}"
+            },
+            {
+              "id": "norm-platform-msg-id",
+              "name": "platformMessageId",
+              "type": "string",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const msg = body?.message ?? body?.data?.message ?? {};\n  return [msg?.platformMessageId, msg?.wamid, msg?.externalId, body?.data?.platformMessageId, body?.data?.messageId, body?.metadata?.platformMessageId, body?.metadata?.messageId, msg?.id].map((v) => String(v ?? '').trim()).find(Boolean) ?? '';\n})() }}"
+            },
+            {
+              "id": "norm-sent-via",
+              "name": "sentVia",
+              "type": "string",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  return [body?.message?.sentVia, body?.metadata?.sentVia, body?.data?.sentVia, body?.sentVia, body?.message?.metadata?.sentVia].map((v) => String(v ?? '').trim().toLowerCase()).find(Boolean) ?? '';\n})() }}"
+            },
+            {
+              "id": "norm-is-automated",
+              "name": "isAutomatedSource",
+              "type": "boolean",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const msg = body?.message ?? {};\n  const meta = body?.metadata ?? {};\n  const data = body?.data ?? {};\n  const sentVia = [msg?.sentVia, meta?.sentVia, data?.sentVia, body?.sentVia, msg?.metadata?.sentVia].map((v) => String(v ?? '').trim().toLowerCase()).find(Boolean) ?? '';\n  if (['api', 'workflow', 'broadcast', 'sequence', 'comment_automation', 'bulk-api'].includes(sentVia)) return true;\n  if (sentVia === 'human') return false;\n  const autoIds = [msg?.automationId, msg?.workflowId, msg?.executionId, msg?.broadcastId, msg?.sequenceId, meta?.automationId, meta?.workflowId, meta?.executionId, meta?.broadcastId, meta?.sequenceId, data?.automationId, data?.workflowId, data?.executionId, data?.broadcastId, data?.sequenceId, body?.automationId, body?.workflowId, body?.executionId, body?.broadcastId, body?.sequenceId];\n  return autoIds.some((v) => v !== undefined && v !== null && String(v).trim() !== '');\n})() }}"
+            },
+            {
+              "id": "norm-takeover-mins",
+              "name": "takeoverMinutes",
+              "type": "number",
+              "value": 30
+            },
+            {
+              "id": "norm-text",
+              "name": "messageText",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.body?.message?.text ?? '' }}"
+            },
+            {
+              "id": "norm-int-type",
+              "name": "interactiveType",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.body?.metadata?.interactiveType ?? $('Webhook: zernio-whatsapp').first().json.body?.message?.metadata?.interactiveType ?? '' }}"
+            },
+            {
+              "id": "norm-int-id",
+              "name": "interactiveId",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.body?.metadata?.interactiveId ?? $('Webhook: zernio-whatsapp').first().json.body?.message?.metadata?.interactiveId ?? $('Webhook: zernio-whatsapp').first().json.body?.message?.interactive?.button_reply?.id ?? $('Webhook: zernio-whatsapp').first().json.body?.message?.interactive?.list_reply?.id ?? '' }}"
+            },
+            {
+              "id": "norm-attachments",
+              "name": "attachments",
+              "type": "array",
+              "value": "={{ (() => { const body = $('Webhook: zernio-whatsapp').first().json.body ?? {}; if (Array.isArray(body?.message?.attachments)) return body.message.attachments; if (Array.isArray(body?.data?.message?.attachments)) return body.data.message.attachments; if (Array.isArray(body?.attachments)) return body.attachments; return []; })() }}"
+            },
+            {
+              "id": "norm-is-audio",
+              "name": "isAudio",
+              "type": "boolean",
+              "value": "={{ (() => { const body = $('Webhook: zernio-whatsapp').first().json.body ?? {}; const atts = Array.isArray(body?.message?.attachments) ? body.message.attachments : (Array.isArray(body?.data?.message?.attachments) ? body.data.message.attachments : (Array.isArray(body?.attachments) ? body.attachments : [])); return atts.some((a) => { if (!a || typeof a !== 'object') return false; const t = String(a.type ?? '').toLowerCase(); const m = String(a.mimeType ?? a.contentType ?? '').toLowerCase(); return t === 'audio' || t === 'voice' || m.startsWith('audio/'); }); })() }}"
+            },
+            {
+              "id": "norm-loc-lat",
+              "name": "locationLat",
+              "type": "number",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const attachments = Array.isArray(body?.message?.attachments) ? body.message.attachments : (Array.isArray(body?.attachments) ? body.attachments : []);\n  const locAttachment = attachments.find((a) => a && typeof a === 'object' && (a.type === 'location' || a.latitude !== undefined || a.lat !== undefined || a.location?.latitude !== undefined || a.location?.lat !== undefined));\n  const candidates = [body?.metadata?.location, body?.message?.metadata?.location, body?.message?.location, body?.location, locAttachment?.location, locAttachment];\n  for (const c of candidates) {\n    if (!c || typeof c !== 'object') continue;\n    const raw = c.latitude ?? c.lat;\n    if (typeof raw !== 'number' && typeof raw !== 'string') continue;\n    if (typeof raw === 'string' && raw.trim() === '') continue;\n    const num = Number(raw);\n    if (Number.isFinite(num)) return num;\n  }\n  return 0;\n})() }}"
+            },
+            {
+              "id": "norm-loc-lng",
+              "name": "locationLng",
+              "type": "number",
+              "value": "={{ (() => {\n  const body = $('Webhook: zernio-whatsapp').first().json.body ?? {};\n  const attachments = Array.isArray(body?.message?.attachments) ? body.message.attachments : (Array.isArray(body?.attachments) ? body.attachments : []);\n  const locAttachment = attachments.find((a) => a && typeof a === 'object' && (a.type === 'location' || a.longitude !== undefined || a.lng !== undefined || a.lon !== undefined || a.location?.longitude !== undefined || a.location?.lng !== undefined || a.location?.lon !== undefined));\n  const candidates = [body?.metadata?.location, body?.message?.metadata?.location, body?.message?.location, body?.location, locAttachment?.location, locAttachment];\n  for (const c of candidates) {\n    if (!c || typeof c !== 'object') continue;\n    const raw = c.longitude ?? c.lng ?? c.lon;\n    if (typeof raw !== 'number' && typeof raw !== 'string') continue;\n    if (typeof raw === 'string' && raw.trim() === '') continue;\n    const num = Number(raw);\n    if (Number.isFinite(num)) return num;\n  }\n  return 0;\n})() }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual",
+        "options": {}
+      }
+    },
+    {
+      "id": "1ed6c974-60a8-4444-bc0d-59ea9f6264d3",
+      "name": "Upsert and load bot session",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1376,
+        128
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [$('Normalize Zernio message event').first().json.customerKey ?? '', $('Normalize Zernio message event').first().json.conversationId ?? ''] }}"
+        },
+        "query": "WITH conv_takeover AS (\n    SELECT MAX(human_takeover_until) AS active_until\n    FROM refergo_bot.bot_sessions\n    WHERE NULLIF($2, '') IS NOT NULL\n      AND conversation_id = $2\n      AND human_takeover_until > NOW()\n)\nINSERT INTO refergo_bot.bot_sessions (\n    phone_number, conversation_id, current_step, context_data, human_takeover_until\n)\nVALUES (\n    LEFT($1, 64),\n    NULLIF($2, ''),\n    'IDLE',\n    '{}'::jsonb,\n    (SELECT active_until FROM conv_takeover)\n)\nON CONFLICT (phone_number) DO UPDATE\nSET conversation_id = COALESCE(NULLIF(EXCLUDED.conversation_id, ''), refergo_bot.bot_sessions.conversation_id),\n    current_step = CASE\n        WHEN refergo_bot.bot_sessions.current_step IN ('AWAITING_DNI','CONFIRMING_IDENTITY','AWAITING_PHONE','AWAITING_COURIER','AWAITING_LOCATION','SELECTING_AGENCY','CONFIRMING_ORDER')\n         AND refergo_bot.bot_sessions.updated_at < NOW() - INTERVAL '45 minutes'\n        THEN 'AI_ADVISOR'\n        ELSE refergo_bot.bot_sessions.current_step\n    END,\n    context_data = CASE\n        WHEN refergo_bot.bot_sessions.current_step IN ('AWAITING_DNI','CONFIRMING_IDENTITY','AWAITING_PHONE','AWAITING_COURIER','AWAITING_LOCATION','SELECTING_AGENCY','CONFIRMING_ORDER')\n         AND refergo_bot.bot_sessions.updated_at < NOW() - INTERVAL '45 minutes'\n        THEN COALESCE(refergo_bot.bot_sessions.context_data, '{}'::jsonb) - ARRAY['dni','fullName','nombres','apellidoPaterno','apellidoMaterno','recipientPhone','courier','brand','brandLabel','agencies','candidateAgencies','selectedAgency','simulatedOrder','suspendedStep','isFixture']\n        ELSE refergo_bot.bot_sessions.context_data\n    END,\n    human_takeover_until = CASE\n        WHEN refergo_bot.bot_sessions.human_takeover_until IS NULL THEN EXCLUDED.human_takeover_until\n        WHEN EXCLUDED.human_takeover_until IS NULL THEN refergo_bot.bot_sessions.human_takeover_until\n        ELSE GREATEST(refergo_bot.bot_sessions.human_takeover_until, EXCLUDED.human_takeover_until)\n    END,\n    updated_at = NOW()\nRETURNING\n    phone_number,\n    conversation_id,\n    current_step,\n    context_data,\n    human_takeover_until,\n    (human_takeover_until IS NOT NULL AND human_takeover_until > NOW()) AS is_human_takeover_active;"
+      },
+      "notes": "Upserts refergo_bot.bot_sessions by BSUID (phone_number) preserving current_step and context_data on existing chats, and returns the session state.",
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "b3dbfd6e-9108-4cf1-a05b-547e0ecbc709",
+      "name": "Dispatch ReferGo shipping turn",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2320,
+        144
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_SHIPPING_TURN}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "senderId",
+              "id": "senderId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "senderName",
+              "id": "senderName",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "messageText",
+              "id": "messageText",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "interactiveType",
+              "id": "interactiveType",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "interactiveId",
+              "id": "interactiveId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "locationLat",
+              "id": "locationLat",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "locationLng",
+              "id": "locationLng",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "currentStep",
+              "id": "currentStep",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "contextData",
+              "id": "contextData",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('Evaluate Living Showcase route').first().json.accountId ?? '' }}",
+            "contextData": "={{ $('Evaluate Living Showcase route').first().json.shippingContextData ?? {} }}",
+            "conversationId": "={{ $('Evaluate Living Showcase route').first().json.conversationId ?? '' }}",
+            "currentStep": "={{ $('Evaluate Living Showcase route').first().json.shippingStep ?? 'IDLE' }}",
+            "interactiveId": "={{ $('Evaluate Living Showcase route').first().json.shippingInteractiveId ?? '' }}",
+            "interactiveType": "={{ $('Evaluate Living Showcase route').first().json.interactiveType ?? '' }}",
+            "locationLat": "={{ Number($('Evaluate Living Showcase route').first().json.locationLat ?? 0) }}",
+            "locationLng": "={{ Number($('Evaluate Living Showcase route').first().json.locationLng ?? 0) }}",
+            "messageText": "={{ $('Evaluate Living Showcase route').first().json.shippingMessageText ?? '' }}",
+            "senderId": "={{ $('Evaluate Living Showcase route').first().json.senderId ?? '' }}",
+            "senderName": "={{ $('Evaluate Living Showcase route').first().json.senderName ?? '' }}"
+          }
+        }
+      },
+      "notes": "Invokes Process ReferGo shipping turn with normalized Zernio message/GPS fields and loaded bot_sessions state."
+    },
+    {
+      "id": "d804e6b8-e87e-443a-b25b-94698730d63e",
+      "name": "Notify inbound DB error",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1616,
+        272
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_SEND_WHATSAPP}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "message",
+              "id": "message",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "buttons",
+              "id": "buttons",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "interactive",
+              "id": "interactive",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('Webhook: zernio-whatsapp').first().json.body?.account?.id ?? '' }}",
+            "buttons": "={{ [] }}",
+            "conversationId": "={{ $('Webhook: zernio-whatsapp').first().json.body?.conversation?.id ?? $('Webhook: zernio-whatsapp').first().json.body?.message?.conversationId ?? '' }}",
+            "interactive": "={{ {} }}",
+            "message": "Hola, tuvimos un inconveniente temporal en nuestro sistema. Por favor intenta enviar tu mensaje nuevamente en unos segundos."
+          }
+        }
+      },
+      "notes": "Sends a temporary-error notice via Zernio when PostgreSQL deduplication or session upsert fails. Reads directly from Webhook trigger so it is safe on both DB error paths."
+    },
+    {
+      "id": "f84adb41-a4fd-40e0-8d5c-a0b1016effed",
+      "name": "Capture idempotency DB error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "idem-err-flag",
+              "name": "errorCaptured",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "idem-err-stage",
+              "name": "stage",
+              "type": "string",
+              "value": "idempotency"
+            },
+            {
+              "id": "idem-err-event",
+              "name": "eventId",
+              "type": "string",
+              "value": "={{ $('Webhook: zernio-whatsapp').first().json.headers?.['x-zernio-event-id'] ?? $('Webhook: zernio-whatsapp').first().json.body?.id ?? '' }}"
+            },
+            {
+              "id": "idem-err-msg",
+              "name": "message",
+              "type": "string",
+              "value": "={{ String($json.error?.message ?? $json.message ?? 'Idempotency PostgreSQL query failed') }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual"
+      },
+      "notes": "Captures PostgreSQL idempotency errors silently without messaging the customer (safe for both inbound and outbound events)."
+    },
+    {
+      "id": "8d920caf-7cce-4950-90f9-4f3a68273b08",
+      "name": "Route by direction and source",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "rules",
+        "options": {
+          "allMatchingOutputs": false,
+          "fallbackOutput": "extra",
+          "ignoreCase": false,
+          "renameFallbackOutput": "Unexpected event"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "out-human-dir",
+                    "leftValue": "={{ $('Normalize Zernio message event').first().json.isOutgoing === true }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  },
+                  {
+                    "id": "out-human-src",
+                    "leftValue": "={{ $('Normalize Zernio message event').first().json.isAutomatedSource === false }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Manual human outbound",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "out-bot-dir",
+                    "leftValue": "={{ $('Normalize Zernio message event').first().json.isOutgoing === true }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  },
+                  {
+                    "id": "out-bot-src",
+                    "leftValue": "={{ $('Normalize Zernio message event').first().json.isAutomatedSource === true }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Bot automated echo",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "in-cust-not-out",
+                    "leftValue": "={{ $('Normalize Zernio message event').first().json.isOutgoing === false }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  },
+                  {
+                    "id": "in-cust-dir",
+                    "leftValue": "={{ $('Normalize Zernio message event').first().json.direction ?? '' }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "incoming"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Incoming customer message",
+              "renameOutput": true
+            }
+          ]
+        }
+      },
+      "notes": "Routes manual outbound messages (mobile Coexistence or Zernio human inbox) to 30m takeover, drops bot echoes, and passes inbound customer turns."
+    },
+    {
+      "id": "6c45631f-6dfb-46ba-8e5e-72bf894d1ed7",
+      "name": "Apply human takeover pause",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        1376,
+        -288
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Normalize Zernio message event').first().json.customerKey ?? '',\n  $('Normalize Zernio message event').first().json.conversationId ?? '',\n  Number($('Normalize Zernio message event').first().json.takeoverMinutes || 30),\n  $('Normalize Zernio message event').first().json.platformMessageId ?? '',\n  $('Normalize Zernio message event').first().json.messageText ?? ''\n] }}"
+        },
+        "query": "WITH bot_echo AS (\n    SELECT 1\n    FROM refergo_bot.processed_events\n    WHERE $4 <> ''\n      AND event_id = 'bot_msg:' || $4\n    LIMIT 1\n),\nresolved AS (\n    SELECT COALESCE(\n        (SELECT phone_number FROM refergo_bot.bot_sessions WHERE NULLIF(TRIM($2), '') IS NOT NULL AND conversation_id = TRIM($2) ORDER BY updated_at DESC LIMIT 1),\n        LEFT(NULLIF(TRIM($1), ''), 64),\n        'conv:' || LEFT(NULLIF(TRIM($2), ''), 59)\n    ) AS target_phone\n),\nsess AS (\n    INSERT INTO refergo_bot.bot_sessions (\n        phone_number, conversation_id, current_step, context_data, human_takeover_until, updated_at\n    )\n    SELECT\n        r.target_phone,\n        NULLIF(TRIM($2), ''),\n        'IDLE',\n        '{}'::jsonb,\n        NOW() + ($3::int * INTERVAL '1 minute'),\n        NOW()\n    FROM resolved r\n    WHERE r.target_phone IS NOT NULL\n      AND NOT EXISTS (SELECT 1 FROM bot_echo)\n    ON CONFLICT (phone_number) DO UPDATE\n    SET conversation_id = COALESCE(NULLIF(EXCLUDED.conversation_id, ''), refergo_bot.bot_sessions.conversation_id),\n        human_takeover_until = GREATEST(\n            COALESCE(refergo_bot.bot_sessions.human_takeover_until, NOW()),\n            NOW() + ($3::int * INTERVAL '1 minute')\n        ),\n        updated_at = NOW()\n    RETURNING phone_number, conversation_id, current_step, human_takeover_until\n),\nhuman_msg AS (\n    INSERT INTO public.refergo_bot_ai_chat_histories (session_id, message)\n    SELECT\n        'refergo-ai:' || LEFT(s.phone_number, 120),\n        jsonb_build_object(\n            'type', 'ai',\n            'data', jsonb_build_object(\n                'content', '[Humano ReferGo]: ' || LEFT(REGEXP_REPLACE(REGEXP_REPLACE(TRIM($5), '\\s+', ' ', 'g'), '\\d[\\d\\s\\-]{7,}\\d', '[numero]', 'g'), 500),\n                'additional_kwargs', '{}'::jsonb,\n                'response_metadata', '{}'::jsonb\n            )\n        )\n    FROM sess s\n    WHERE NOT EXISTS (SELECT 1 FROM bot_echo)\n      AND NULLIF(TRIM($5), '') IS NOT NULL\n    RETURNING id\n)\nSELECT phone_number, conversation_id, current_step, human_takeover_until\nFROM sess;",
+        "resource": "database"
+      },
+      "notes": "Sets human_takeover_until = NOW() + 30 minutes on manual mobile/dashboard outbound messages while skipping bot_msg echoes and preserving current_step/context_data.",
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "022586ea-2f5d-4219-abd4-0f3c4fd1d25c",
+      "name": "Capture takeover DB failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1616,
+        -224
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "to-err-flag",
+              "name": "errorCaptured",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "to-err-stage",
+              "name": "stage",
+              "type": "string",
+              "value": "human_takeover_pause"
+            },
+            {
+              "id": "to-err-msg",
+              "name": "message",
+              "type": "string",
+              "value": "={{ String($json.error?.message ?? $json.message ?? 'Failed to update human_takeover_until') }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual"
+      },
+      "notes": "Captures PostgreSQL errors when setting human_takeover_until without sending any message to the customer."
+    },
+    {
+      "id": "009b51c4-d3f1-4449-9ba4-bb5f5177d748",
+      "name": "Ignore bot outbound echo",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        -96
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "41869c71-a082-4156-bb6f-e866207f52a9",
+      "name": "Ignore unexpected event",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        352
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "701ef85c-f8d9-47c4-9460-fd4ebcd6502a",
+      "name": "Is human takeover active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1616,
+        64
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "takeover-active",
+              "leftValue": "={{ Boolean($('Upsert and load bot session').first().json.is_human_takeover_active === true || $('Upsert and load bot session').first().json.is_human_takeover_active === 'true') }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          }
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "notes": "Silences automated bot responses while human_takeover_until > NOW(), preserving current_step and context_data."
+    },
+    {
+      "id": "5bc70849-8b62-421a-9e61-d10146bcfa97",
+      "name": "Silence bot during takeover",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1856,
+        -48
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4312718b-b394-4e77-87ea-7cb0abc053c3",
+      "name": "Dispatch ReferGo AI advisor turn",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2816,
+        256
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_AI_ADVISOR}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "senderId",
+              "id": "senderId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "senderName",
+              "id": "senderName",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "messageText",
+              "id": "messageText",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "attachments",
+              "id": "attachments",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "contextData",
+              "id": "contextData",
+              "required": false,
+              "type": "object"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "suspendedStep",
+              "id": "suspendedStep",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "selectedMode",
+              "id": "selectedMode",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "interactiveId",
+              "id": "interactiveId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "skipOutbound",
+              "id": "skipOutbound",
+              "required": false,
+              "type": "boolean"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "skipAlerts",
+              "id": "skipAlerts",
+              "required": false,
+              "type": "boolean"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('Evaluate Living Showcase route').first().json.accountId ?? '' }}",
+            "attachments": "={{ $('Evaluate Living Showcase route').first().json.attachments ?? [] }}",
+            "contextData": "={{ $('Evaluate Living Showcase route').first().json.aiContextData ?? {} }}",
+            "conversationId": "={{ $('Evaluate Living Showcase route').first().json.conversationId ?? '' }}",
+            "messageText": "={{ $('Evaluate Living Showcase route').first().json.aiMessageText ?? '' }}",
+            "senderId": "={{ $('Evaluate Living Showcase route').first().json.senderId ?? '' }}",
+            "senderName": "={{ $('Evaluate Living Showcase route').first().json.senderName ?? '' }}",
+            "skipAlerts": false,
+            "skipOutbound": false,
+            "interactiveId": "={{ $('Evaluate Living Showcase route').first().json.interactiveId ?? '' }}",
+            "selectedMode": "={{ $('Evaluate Living Showcase route').first().json.selectedMode ?? '' }}",
+            "suspendedStep": "={{ $('Evaluate Living Showcase route').first().json.suspendedStep ?? '' }}"
+          }
+        }
+      },
+      "notes": "Invokes Process ReferGo AI advisor turn ({{WORKFLOW_ID_AI_ADVISOR}}) with normalized Zernio fields, attachments, and loaded bot_sessions contextData."
+    },
+    {
+      "id": "f977954c-233f-4150-8ad9-7a5868d866cf",
+      "name": "Evaluate Living Showcase route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1856,
+        144
+      ],
+      "parameters": {
+        "jsCode": "const sess = $('Upsert and load bot session').first(0)?.json ?? {};\nconst evt = $('Normalize Zernio message event').first().json ?? {};\n\nconst step = String(sess.current_step || 'IDLE').trim().toUpperCase();\nlet ctx = {};\nif (sess.context_data && typeof sess.context_data === 'object' && !Array.isArray(sess.context_data)) {\n  ctx = { ...sess.context_data };\n} else if (typeof sess.context_data === 'string' && sess.context_data.trim()) {\n  try {\n    const parsed = JSON.parse(sess.context_data);\n    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ctx = parsed;\n  } catch {\n    ctx = {};\n  }\n}\n\nconst senderId = String(sess.phone_number ?? evt.customerKey ?? evt.senderId ?? '').trim();\nconst accountId = String(evt.accountId ?? '').trim();\nconst conversationId = String(evt.conversationId ?? '').trim();\nconst senderName = String(evt.senderName ?? '').trim();\nconst rawText = String(evt.messageText ?? '').trim();\nconst interactiveId = String(evt.interactiveId ?? '').trim();\nconst interactiveType = String(evt.interactiveType ?? '').trim();\nconst attachments = Array.isArray(evt.attachments) ? evt.attachments : [];\nconst hasAudio = evt.isAudio === true || attachments.some((a) => {\n  if (!a || typeof a !== 'object') return false;\n  const t = String(a.type ?? '').toLowerCase();\n  const m = String(a.mimeType ?? a.contentType ?? '').toLowerCase();\n  return t === 'audio' || t === 'voice' || m.startsWith('audio/');\n});\nconst hasUnsupportedMediaOnly = !rawText && !hasAudio && attachments.length > 0;\n\nconst normText = rawText\n  .normalize('NFD')\n  .replace(/[\\u0300-\\u036f]/g, '')\n  .toLowerCase()\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nconst SHIPPING_STEPS = new Set([\n  'AWAITING_DNI',\n  'CONFIRMING_IDENTITY',\n  'AWAITING_PHONE',\n  'AWAITING_COURIER',\n  'AWAITING_LOCATION',\n  'SELECTING_AGENCY',\n  'CONFIRMING_ORDER',\n]);\n\nconst EPHEMERAL_KEYS = [\n  'dni','fullName','nombres','apellidoPaterno','apellidoMaterno',\n  'recipientPhone','courier','brand','brandLabel','agencies',\n  'candidateAgencies','selectedAgency','simulatedOrder','suspendedStep','isFixture'\n];\n\nconst stripEphemeral = (obj) => {\n  const out = { ...obj };\n  for (const k of EPHEMERAL_KEYS) delete out[k];\n  return out;\n};\n\nconst isCancel = interactiveId === 'v2:FLOW:cancel' || interactiveId === 'btn_cancel' || /^(?:cancelar|reiniciar|menu|inicio|salir)$/.test(normText);\nconst isShippingBtn = interactiveId === 'v2:MODE:shipping' || interactiveId === 'btn_start_order';\nconst isServicesBtn = interactiveId === 'v2:MODE:services';\nconst isCustomBtn = interactiveId === 'v2:MODE:custom';\nconst isResumeBtn = interactiveId === 'v2:FLOW:resume';\nconst isStaleBtn = !isCancel && !isShippingBtn && !isServicesBtn && !isCustomBtn && !isResumeBtn && (\n  interactiveId === 'v2:DNI:fixture' || interactiveId.startsWith('btn_') || interactiveId.startsWith('agency_')\n);\n\nconst isLandingCta = /quiero probar la automatizacion/.test(normText);\nconst isGenericGreeting = !hasAudio && !hasUnsupportedMediaOnly && !interactiveId && /^(?:hola+|buen(?:os|as)\\s*(?:dias|tardes|noches)?|hi|hello|hey|info|informacion|quiero info(?:rmacion)?|como funciona|que hacen|prueba|demo|empezar|comenzar)[!?.]*$/.test(normText);\n\nconst COMMERCIAL_FAQ_RE = /\\b(?:precio|precios|cuesta|costo|costos|tarifa|tarifas|plan|planes|mensual|mensualidad|ruc|factura|boleta|rhe|sunat|yape|plin|baneo|banear|bloqueo|privacidad|datos|ley|29733|clinica|cita|citas|delivery|restaurante|comida|b2b|crm|erp|sheets|humano|asesor|representante|persona|chip|dual sim|business|como funciona|quienes son|garantia|instalacion|contrato)\\b/;\n\nconst openerText = '🧪 *Sandbox en Vivo — Caso de Estudio ReferGo*\\n\\n¡Hola! En *ReferGo* automatizamos ventas, citas, pedidos y envíos por WhatsApp 24/7 (contratación comercial en pausa; demo técnica activa con datos de prueba).\\n\\nElige qué quieres probar en vivo aquí mismo (o hazme una pregunta):';\nconst openerButtons = [\n  { type: 'postback', title: 'Envíos Shalom/Olva', payload: 'v2:MODE:shipping' },\n  { type: 'postback', title: 'Citas / Delivery', payload: 'v2:MODE:services' },\n  { type: 'postback', title: 'Otro rubro / Medida', payload: 'v2:MODE:custom' },\n];\n\nlet route = 'ai_advisor';\nlet shippingStep = step;\nlet shippingInteractiveId = interactiveId;\nlet shippingMessageText = rawText;\nlet shippingContextData = ctx;\nlet aiContextData = ctx;\nlet suspendedStep = String(ctx.suspendedStep ?? '').trim().toUpperCase();\nlet selectedMode = '';\nlet needsSessionUpdate = false;\nlet nextStepToPersist = 'AI_ADVISOR';\nlet nextContextToPersist = ctx;\nlet aiMessageText = rawText;\n\nif (step === 'IDLE') {\n  if (isShippingBtn) {\n    route = 'shipping';\n    shippingStep = 'IDLE';\n  } else if (isServicesBtn || isCustomBtn || hasAudio || hasUnsupportedMediaOnly || (rawText && !isLandingCta && !isGenericGreeting && !isStaleBtn)) {\n    route = 'ai_advisor';\n    selectedMode = isServicesBtn ? 'services' : (isCustomBtn ? 'custom' : '');\n    aiContextData = selectedMode ? { ...ctx, selectedMode } : ctx;\n    needsSessionUpdate = true;\n    nextStepToPersist = 'AI_ADVISOR';\n    nextContextToPersist = aiContextData;\n  } else {\n    route = 'opener';\n    needsSessionUpdate = true;\n    nextStepToPersist = 'AI_ADVISOR';\n    nextContextToPersist = ctx;\n  }\n} else if (SHIPPING_STEPS.has(step)) {\n  if (isCancel) {\n    route = 'shipping';\n    shippingStep = step;\n  } else if (isServicesBtn || isCustomBtn) {\n    route = 'ai_advisor';\n    selectedMode = isServicesBtn ? 'services' : 'custom';\n    suspendedStep = '';\n    aiContextData = { ...stripEphemeral(ctx), selectedMode };\n    needsSessionUpdate = true;\n    nextStepToPersist = 'AI_ADVISOR';\n    nextContextToPersist = aiContextData;\n  } else {\n    const hasKeyword = COMMERCIAL_FAQ_RE.test(normText);\n    const hasQuestion = rawText.includes('?');\n    const questionInterrupt = (step === 'AWAITING_LOCATION' || step.startsWith('CONFIRMING_'))\n      ? (hasQuestion && hasKeyword)\n      : hasQuestion;\n    const longDniText = step === 'AWAITING_DNI' && !interactiveId && !/\\d{8}/.test(rawText) && normText.split(' ').filter(Boolean).length > 3;\n    if (hasAudio || hasKeyword || questionInterrupt || longDniText) {\n      route = 'ai_advisor';\n      suspendedStep = step;\n      aiContextData = { ...ctx, suspendedStep: step };\n      needsSessionUpdate = true;\n      nextStepToPersist = 'AI_ADVISOR';\n      nextContextToPersist = aiContextData;\n    } else {\n      route = 'shipping';\n      shippingStep = step;\n    }\n  }\n} else {\n  if (isShippingBtn) {\n    route = 'shipping';\n    shippingStep = 'AI_ADVISOR';\n  } else if (isResumeBtn && SHIPPING_STEPS.has(suspendedStep)) {\n    route = 'shipping';\n    shippingStep = suspendedStep;\n    shippingInteractiveId = 'v2:FLOW:resume';\n    shippingContextData = { ...ctx };\n    delete shippingContextData.suspendedStep;\n  } else if (isServicesBtn || isCustomBtn) {\n    route = 'ai_advisor';\n    selectedMode = isServicesBtn ? 'services' : 'custom';\n    aiContextData = { ...ctx, selectedMode };\n    needsSessionUpdate = true;\n    nextStepToPersist = 'AI_ADVISOR';\n    nextContextToPersist = aiContextData;\n  } else {\n    route = 'ai_advisor';\n    if (isStaleBtn && !rawText) {\n      aiMessageText = '[El usuario seleccionó un botón anterior del flujo de envío]';\n    }\n  }\n}\n\nreturn [{\n  json: {\n    route,\n    accountId,\n    conversationId,\n    senderId,\n    senderName,\n    hasAudio,\n    attachments,\n    interactiveType,\n    interactiveId,\n    rawText,\n    aiMessageText,\n    shippingStep,\n    shippingInteractiveId,\n    shippingMessageText,\n    shippingContextData,\n    locationLat: Number(evt.locationLat ?? 0),\n    locationLng: Number(evt.locationLng ?? 0),\n    aiContextData,\n    suspendedStep: route === 'ai_advisor' ? suspendedStep : '',\n    selectedMode,\n    needsSessionUpdate,\n    nextStepToPersist,\n    nextContextToPersist,\n    openerText,\n    openerButtons,\n    memorySessionKey: 'refergo-ai:' + (senderId || conversationId || 'anon').slice(0, 120),\n  },\n}];",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "3dd2332d-48f1-48a1-82af-fe1b62fb3e7d",
+      "name": "Route Living Showcase turn",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2080,
+        144
+      ],
+      "parameters": {
+        "mode": "rules",
+        "options": {
+          "allMatchingOutputs": false,
+          "fallbackOutput": "extra",
+          "ignoreCase": false,
+          "renameFallbackOutput": "AI Advisor"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "route-opener",
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "opener"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Turn-1 Opener",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "route-shipping",
+                    "leftValue": "={{ $json.route }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "shipping"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Shipping Turn",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cdd0747b-0dfe-41c0-b693-33df65b99c06",
+      "name": "Persist Turn-1 opener state",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2320,
+        -64
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Evaluate Living Showcase route').first().json.senderId ?? '',\n  JSON.stringify($('Evaluate Living Showcase route').first().json.nextContextToPersist ?? {}),\n  $('Evaluate Living Showcase route').first().json.memorySessionKey ?? '',\n  $('Evaluate Living Showcase route').first().json.openerText ?? ''\n] }}"
+        },
+        "query": "WITH upd AS (\n    UPDATE refergo_bot.bot_sessions\n    SET current_step = 'AI_ADVISOR',\n        context_data = $2::jsonb,\n        updated_at = NOW()\n    WHERE phone_number = $1\n    RETURNING phone_number\n),\nmem AS (\n    INSERT INTO public.refergo_bot_ai_chat_histories (session_id, message)\n    SELECT\n        $3,\n        jsonb_build_object(\n            'type', 'ai',\n            'data', jsonb_build_object(\n                'content', $4,\n                'additional_kwargs', '{}'::jsonb,\n                'response_metadata', '{}'::jsonb\n            )\n        )\n    WHERE NULLIF(TRIM($3), '') IS NOT NULL\n    RETURNING id\n)\nSELECT\n    EXISTS(SELECT 1 FROM upd) AS session_updated,\n    COALESCE((SELECT id FROM mem), 0)::int AS history_id;",
+        "resource": "database"
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "7b744ded-6d9e-443d-8ea9-a358929678df",
+      "name": "Send Turn-1 opener via Zernio",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2560,
+        -64
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_SEND_WHATSAPP}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "message",
+              "id": "message",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "buttons",
+              "id": "buttons",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "display": true,
+              "displayName": "interactive",
+              "id": "interactive",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('Evaluate Living Showcase route').first().json.accountId ?? '' }}",
+            "buttons": "={{ $('Evaluate Living Showcase route').first().json.openerButtons ?? [] }}",
+            "conversationId": "={{ $('Evaluate Living Showcase route').first().json.conversationId ?? '' }}",
+            "interactive": "={{ {} }}",
+            "message": "={{ $('Evaluate Living Showcase route').first().json.openerText ?? '' }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "8057b20f-a66c-4d7d-87aa-b45965c02c24",
+      "name": "Check AI & audio rate limits",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        2320,
+        320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Evaluate Living Showcase route').first().json.senderId ?? '',\n  $('Evaluate Living Showcase route').first().json.nextStepToPersist ?? 'AI_ADVISOR',\n  JSON.stringify($('Evaluate Living Showcase route').first().json.nextContextToPersist ?? {}),\n  Boolean($('Evaluate Living Showcase route').first().json.needsSessionUpdate),\n  Boolean($('Evaluate Living Showcase route').first().json.hasAudio)\n] }}"
+        },
+        "query": "WITH sess_upd AS (\n    UPDATE refergo_bot.bot_sessions\n    SET current_step = $2,\n        context_data = $3::jsonb,\n        updated_at = NOW()\n    WHERE phone_number = $1\n      AND $4::boolean = TRUE\n    RETURNING phone_number\n),\nphone_audio AS (\n    INSERT INTO refergo_bot.rate_limits (phone_number, metric, bucket_date, count)\n    SELECT $1, 'audio_turns', (NOW() AT TIME ZONE 'America/Lima')::date, 1\n    WHERE $5::boolean = TRUE\n    ON CONFLICT (phone_number, metric, bucket_date) DO UPDATE\n    SET count = refergo_bot.rate_limits.count + 1,\n        updated_at = NOW()\n    RETURNING count AS cnt\n),\np_audio_state AS (\n    SELECT COALESCE((SELECT cnt FROM phone_audio), 0)::int AS cnt,\n           COALESCE((SELECT cnt > 3 FROM phone_audio), FALSE) AS blocked\n),\nphone_ai AS (\n    INSERT INTO refergo_bot.rate_limits (phone_number, metric, bucket_date, count)\n    SELECT $1, 'ai_turns', (NOW() AT TIME ZONE 'America/Lima')::date, 1\n    WHERE (SELECT blocked FROM p_audio_state) = FALSE\n    ON CONFLICT (phone_number, metric, bucket_date) DO UPDATE\n    SET count = refergo_bot.rate_limits.count + 1,\n        updated_at = NOW()\n    RETURNING count AS cnt\n),\np_ai_state AS (\n    SELECT COALESCE((SELECT cnt FROM phone_ai), 0)::int AS cnt,\n           COALESCE((SELECT cnt > 12 FROM phone_ai), FALSE) AS blocked\n),\nglobal_audio AS (\n    INSERT INTO refergo_bot.rate_limits (phone_number, metric, bucket_date, count)\n    SELECT '__GLOBAL__', 'audio_turns', (NOW() AT TIME ZONE 'America/Lima')::date, 1\n    WHERE $5::boolean = TRUE\n      AND (SELECT blocked FROM p_audio_state) = FALSE\n      AND (SELECT blocked FROM p_ai_state) = FALSE\n    ON CONFLICT (phone_number, metric, bucket_date) DO UPDATE\n    SET count = refergo_bot.rate_limits.count + 1,\n        updated_at = NOW()\n    RETURNING count AS cnt\n),\ng_audio_state AS (\n    SELECT COALESCE((SELECT cnt FROM global_audio), 0)::int AS cnt,\n           COALESCE((SELECT cnt > 20 FROM global_audio), FALSE) AS blocked\n),\nglobal_ai AS (\n    INSERT INTO refergo_bot.rate_limits (phone_number, metric, bucket_date, count)\n    SELECT '__GLOBAL__', 'ai_turns', (NOW() AT TIME ZONE 'America/Lima')::date, 1\n    WHERE (SELECT blocked FROM p_audio_state) = FALSE\n      AND (SELECT blocked FROM p_ai_state) = FALSE\n      AND (SELECT blocked FROM g_audio_state) = FALSE\n    ON CONFLICT (phone_number, metric, bucket_date) DO UPDATE\n    SET count = refergo_bot.rate_limits.count + 1,\n        updated_at = NOW()\n    RETURNING count AS cnt\n),\ng_ai_state AS (\n    SELECT COALESCE((SELECT cnt FROM global_ai), 0)::int AS cnt,\n           COALESCE((SELECT cnt > 80 FROM global_ai), FALSE) AS blocked\n)\nSELECT\n    (SELECT cnt FROM p_audio_state) AS phone_audio_count,\n    (SELECT cnt FROM p_ai_state) AS phone_ai_count,\n    (SELECT cnt FROM g_audio_state) AS global_audio_count,\n    (SELECT cnt FROM g_ai_state) AS global_ai_count,\n    CASE\n        WHEN (SELECT blocked FROM p_audio_state) AND (SELECT cnt FROM p_audio_state) = 4 THEN 'notify_audio'\n        WHEN (SELECT blocked FROM p_audio_state) THEN 'silent_drop'\n        WHEN (SELECT blocked FROM p_ai_state) AND (SELECT cnt FROM p_ai_state) = 13 THEN 'notify_ai'\n        WHEN (SELECT blocked FROM p_ai_state) THEN 'silent_drop'\n        WHEN (SELECT blocked FROM g_audio_state) AND (SELECT cnt FROM g_audio_state) = 21 THEN 'notify_global'\n        WHEN (SELECT blocked FROM g_audio_state) THEN 'silent_drop'\n        WHEN (SELECT blocked FROM g_ai_state) AND (SELECT cnt FROM g_ai_state) = 81 THEN 'notify_global'\n        WHEN (SELECT blocked FROM g_ai_state) THEN 'silent_drop'\n        ELSE 'ok'\n    END AS status;",
+        "resource": "database"
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "postgres": {
+          "id": "{{N8N_CREDENTIAL_ID}}",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "id": "b76e5f9b-27d2-4949-a2ba-04a221ed46df",
+      "name": "Route by rate limit status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2560,
+        320
+      ],
+      "parameters": {
+        "mode": "rules",
+        "options": {
+          "allMatchingOutputs": false,
+          "fallbackOutput": "extra",
+          "ignoreCase": false,
+          "renameFallbackOutput": "Allowed"
+        },
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "notify-cap",
+                    "leftValue": "={{ String($json.status ?? '').startsWith('notify_') }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Notify limit once",
+              "renameOutput": true
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "silent-drop-cap",
+                    "leftValue": "={{ String($json.status ?? '') === 'silent_drop' }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    },
+                    "rightValue": ""
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                }
+              },
+              "outputKey": "Silent drop",
+              "renameOutput": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "939c6a85-2752-4724-bfa2-41531780a0cc",
+      "name": "Notify rate limit reached",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2816,
+        448
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{WORKFLOW_ID_SEND_WHATSAPP}}"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "display": true,
+              "displayName": "accountId",
+              "id": "accountId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "conversationId",
+              "id": "conversationId",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "message",
+              "id": "message",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "buttons",
+              "id": "buttons",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "display": true,
+              "displayName": "interactive",
+              "id": "interactive",
+              "required": false,
+              "type": "object"
+            }
+          ],
+          "value": {
+            "accountId": "={{ $('Evaluate Living Showcase route').first().json.accountId ?? '' }}",
+            "buttons": "={{ $('Check AI & audio rate limits').first(0)?.json?.status === 'notify_audio' ? [] : [{ type: 'postback', title: 'Envíos Shalom/Olva', payload: 'v2:MODE:shipping' }] }}",
+            "conversationId": "={{ $('Evaluate Living Showcase route').first().json.conversationId ?? '' }}",
+            "interactive": "={{ {} }}",
+            "message": "={{ $('Check AI & audio rate limits').first(0)?.json?.status === 'notify_audio' ? 'Alcanzaste el límite diario de notas de voz del sandbox (3 por día). Escríbeme tu consulta en texto y seguimos al instante.' : ($('Check AI & audio rate limits').first(0)?.json?.status === 'notify_global' ? 'El sandbox alcanzó su límite diario global de consultas IA. Puedes probar el flujo determinista de envíos (Shalom/Olva) con el botón de abajo o volver mañana.' : 'Alcanzaste el límite diario de consultas IA del sandbox (12 por día). Puedes probar el flujo determinista de envíos con el botón de abajo o volver mañana.') }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "80f7de38-0fef-4484-81e6-900a1507109a",
+      "name": "Silence repeated rate-limited spam",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1820,
+        260
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Webhook: zernio-whatsapp": {
+      "main": [
+        [
+          {
+            "node": "Compute Zernio HMAC signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Zernio HMAC signature": {
+      "main": [
+        [
+          {
+            "node": "Filter valid WhatsApp events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record event for idempotency": {
+      "main": [
+        [
+          {
+            "node": "Normalize Zernio message event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Capture idempotency DB error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert and load bot session": {
+      "main": [
+        [
+          {
+            "node": "Is human takeover active?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify inbound DB error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Zernio message event": {
+      "main": [
+        [
+          {
+            "node": "Route by direction and source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by direction and source": {
+      "main": [
+        [
+          {
+            "node": "Apply human takeover pause",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore bot outbound echo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upsert and load bot session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore unexpected event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply human takeover pause": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Capture takeover DB failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is human takeover active?": {
+      "main": [
+        [
+          {
+            "node": "Silence bot during takeover",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Evaluate Living Showcase route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter valid WhatsApp events": {
+      "main": [
+        [
+          {
+            "node": "Record event for idempotency",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Living Showcase route": {
+      "main": [
+        [
+          {
+            "node": "Route Living Showcase turn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Living Showcase turn": {
+      "main": [
+        [
+          {
+            "node": "Persist Turn-1 opener state",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dispatch ReferGo shipping turn",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check AI & audio rate limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Turn-1 opener state": {
+      "main": [
+        [
+          {
+            "node": "Send Turn-1 opener via Zernio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify inbound DB error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check AI & audio rate limits": {
+      "main": [
+        [
+          {
+            "node": "Route by rate limit status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify inbound DB error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by rate limit status": {
+      "main": [
+        [
+          {
+            "node": "Notify rate limit reached",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Silence repeated rate-limited spam",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dispatch ReferGo AI advisor turn",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

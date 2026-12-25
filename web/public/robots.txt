@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://refergo.refer-pc.dev/sitemap.xml
